@@ -927,7 +927,8 @@ elif menu == "🧮 3. Simulasi Prediksi":
     st.markdown("**Langkah 2: Masukkan Nilai Variabel Prediktor**")
     st.caption(
         "Seluruh nilai input sudah diisi otomatis dengan nilai **default** "
-        "(median untuk numerik, modus untuk kategorikal)."
+        "(median untuk numerik, modus untuk kategorikal). Nilai numerik bebas "
+        "diubah tanpa batasan min/maks."
     )
 
     orig_cols = [c for c in df_clean.columns if c != target_col]
@@ -946,12 +947,8 @@ elif menu == "🧮 3. Simulasi Prediksi":
                 )
             else:
                 med_v = float(df_clean[col_raw].median())
-                min_v = float(df_clean[col_raw].min())
-                max_v = float(df_clean[col_raw].max())
                 input_dict[col_cl] = st.number_input(
                     col_raw,
-                    min_value=min_v,
-                    max_value=max_v,
                     value=med_v,
                     key=f"inp_{col_cl}",
                 )
