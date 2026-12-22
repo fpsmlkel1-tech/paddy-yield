@@ -7,16 +7,26 @@ import pandas as pd
 import plotly.express as px
 from scipy import stats
 import streamlit as st
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from torch.utils.data import DataLoader, TensorDataset
+import gpytorch
 from lightgbm import LGBMRegressor
+from tabm import TabM
+from tabdpt import TabDPTRegressor
+
 from sklearn.compose import ColumnTransformer
 from sklearn.decomposition import PCA
 from sklearn.impute import SimpleImputer
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 
 # =============================================================================
-# KONFIGURASI HALAMAN
+# KONFIGURASI HALAMAN & DEVICE
 # =============================================================================
 st.set_page_config(
     page_title="Dashboard Prediksi Hasil Panen Padi",
@@ -24,11 +34,15 @@ st.set_page_config(
     layout="wide",
 )
 
+torch.manual_seed(42)
+np.random.seed(42)
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
 st.title("🌾 Dashboard Analisis & Prediksi Hasil Panen Padi")
 st.markdown(
     "Eksplorasi data (EDA), pipeline **Grouped PCA**, perbandingan "
-    "**4 Model (7 Skenario Baseline & Tuned)**, serta simulasi prediksi "
-    "**Paddy yield (in Kg)**."
+    "**4 Model (7 Skenario Baseline & Tuned: LightGBM, DKL, TabM, TabDPT)**, "
+    "serta simulasi prediksi **Paddy yield (in Kg)**."
 )
 
 # =============================================================================
@@ -113,8 +127,11 @@ def compute_cat_stats(df_clean, target_col):
     return pd.DataFrame(results).sort_values("Eta-squared", ascending=False)
 
 
+# =============================================================================
+# SHARED PIPELINE: GROUPED PCA (ANTI-DATA LEAKAGE)
+# =============================================================================
 @st.cache_resource
-def fit_pipeline_and_lgbm(df_clean, target_col):
+def build_shared_pca_pipeline(df_clean, target_col):
     X = df_clean.drop(columns=[target_col]).copy()
     y = df_clean[target_col].copy()
     X.columns = [clean_col_name(c) for c in X.columns]
@@ -263,24 +280,37 @@ def fit_pipeline_and_lgbm(df_clean, target_col):
         X_train_pca_df[cc] = X_train_pca_df[cc].astype("category")
         X_test_pca_df[cc] = X_test_pca_df[cc].astype("category")
 
-    # LightGBM Baseline
-    lgbm_base = LGBMRegressor(random_state=42, verbose=-1)
-    lgbm_base.fit(X_train_pca_df, y_train, categorical_feature=pca_cat_cols)
-    pred_base = lgbm_base.predict(X_test_pca_df)
-
-    # LightGBM Tuned
-    lgbm_tuned = LGBMRegressor(
-        n_estimators=200,
-        learning_rate=0.03,
-        num_leaves=15,
-        max_depth=5,
-        min_child_samples=30,
-        reg_alpha=1.0,
-        random_state=42,
-        verbose=-1,
+    # One-Hot Encoding (untuk DKL & TabDPT)
+    ohe_pca = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+    X_train_cat_ohe = (
+        ohe_pca.fit_transform(X_train[pca_cat_cols])
+        if pca_cat_cols
+        else np.empty((len(X_train), 0))
     )
-    lgbm_tuned.fit(X_train_pca_df, y_train, categorical_feature=pca_cat_cols)
-    pred_tuned = lgbm_tuned.predict(X_test_pca_df)
+    X_test_cat_ohe = (
+        ohe_pca.transform(X_test[pca_cat_cols])
+        if pca_cat_cols
+        else np.empty((len(X_test), 0))
+    )
+    X_train_pca_ohe = np.hstack([X_train_num_pca, X_train_cat_ohe]).astype(np.float32)
+    X_test_pca_ohe = np.hstack([X_test_num_pca, X_test_cat_ohe]).astype(np.float32)
+
+    # Ordinal Encoding (untuk TabM)
+    if len(pca_cat_cols) > 0:
+        cat_encoder_tabm = OrdinalEncoder(
+            handle_unknown="use_encoded_value", unknown_value=-1
+        )
+        X_train_cat_ord = cat_encoder_tabm.fit_transform(
+            X_train[pca_cat_cols].astype(str)
+        ).astype(np.int64)
+        X_test_cat_ord = cat_encoder_tabm.transform(
+            X_test[pca_cat_cols].astype(str)
+        ).astype(np.int64)
+        X_test_cat_ord = np.clip(X_test_cat_ord, 0, None)
+        cat_cardinalities = [len(cats) for cats in cat_encoder_tabm.categories_]
+    else:
+        cat_encoder_tabm = None
+        X_train_cat_ord, X_test_cat_ord, cat_cardinalities = None, None, []
 
     agro_step = pca_transformer_num.named_transformers_["pca_agronomi"].named_steps["pca"]
     loadings_agro = pd.DataFrame(
@@ -293,25 +323,263 @@ def fit_pipeline_and_lgbm(df_clean, target_col):
 
     return {
         "pca_transformer_num": pca_transformer_num,
+        "ohe_pca": ohe_pca,
+        "cat_encoder_tabm": cat_encoder_tabm,
+        "cat_cardinalities": cat_cardinalities,
         "pca_num_names": pca_num_names,
         "pca_cat_cols": pca_cat_cols,
         "X_all": X,
+        "X_train_pca_df": X_train_pca_df,
+        "X_test_pca_df": X_test_pca_df,
+        "X_train_num_pca": X_train_num_pca.astype(np.float32),
+        "X_test_num_pca": X_test_num_pca.astype(np.float32),
+        "X_train_pca_ohe": X_train_pca_ohe,
+        "X_test_pca_ohe": X_test_pca_ohe,
+        "X_train_cat_ord": X_train_cat_ord,
+        "X_test_cat_ord": X_test_cat_ord,
+        "y_train": y_train,
         "y_test": y_test,
-        "lgbm_base": lgbm_base,
-        "lgbm_tuned": lgbm_tuned,
-        "pred_base": pred_base,
-        "pred_tuned": pred_tuned,
         "loadings_agro": loadings_agro,
         "agro_var_pct": agro_var_pct,
-        "cat_cols": cat_cols,
     }
 
 
+# =============================================================================
+# ARSITEKTUR MODEL DKL
+# =============================================================================
+class FeatureExtractor(nn.Module):
+    def __init__(self, input_dim, latent_dim=4, hidden1=64, hidden2=32, dropout=0.1):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(input_dim, hidden1),
+            nn.ReLU(),
+            nn.Dropout(dropout),
+            nn.Linear(hidden1, hidden2),
+            nn.ReLU(),
+            nn.Linear(hidden2, latent_dim),
+        )
+
+    def forward(self, x):
+        return self.net(x)
+
+
+class DKLGPModel(gpytorch.models.ExactGP):
+    def __init__(self, train_x, train_y, likelihood, feature_extractor, latent_dim=4):
+        super().__init__(train_x, train_y, likelihood)
+        self.feature_extractor = feature_extractor
+        self.mean_module = gpytorch.means.ConstantMean()
+        self.covar_module = gpytorch.kernels.ScaleKernel(
+            gpytorch.kernels.RBFKernel(ard_num_dims=latent_dim)
+        )
+        self.scale_to_bounds = gpytorch.utils.grid.ScaleToBounds(-1.0, 1.0)
+
+    def forward(self, x):
+        projected_x = self.scale_to_bounds(self.feature_extractor(x))
+        mean_x = self.mean_module(projected_x)
+        covar_x = self.covar_module(projected_x)
+        return gpytorch.distributions.MultivariateNormal(mean_x, covar_x)
+
+
+# =============================================================================
+# FUNGSI TRAINING & CACHE PER MODEL (4 MODEL / 7 SKENARIO)
+# =============================================================================
+@st.cache_resource
+def train_lgbm_models(_pipe):
+    X_tr = _pipe["X_train_pca_df"]
+    X_te = _pipe["X_test_pca_df"]
+    y_tr = _pipe["y_train"]
+    cats = _pipe["pca_cat_cols"]
+
+    lgbm_base = LGBMRegressor(random_state=42, verbose=-1)
+    lgbm_base.fit(X_tr, y_tr, categorical_feature=cats if cats else "auto")
+    pred_base = lgbm_base.predict(X_te)
+
+    lgbm_tuned = LGBMRegressor(
+        n_estimators=200,
+        learning_rate=0.03,
+        num_leaves=15,
+        max_depth=5,
+        min_child_samples=30,
+        reg_alpha=1.0,
+        random_state=42,
+        verbose=-1,
+    )
+    lgbm_tuned.fit(X_tr, y_tr, categorical_feature=cats if cats else "auto")
+    pred_tuned = lgbm_tuned.predict(X_te)
+
+    return {
+        "LGBM Baseline": (lgbm_base, pred_base),
+        "LGBM Tuned": (lgbm_tuned, pred_tuned),
+    }
+
+
+@st.cache_resource
+def train_dkl_model(_pipe, variant="baseline"):
+    y_scaler = StandardScaler()
+    y_tr_s = y_scaler.fit_transform(_pipe["y_train"].values.reshape(-1, 1)).ravel()
+
+    train_x = torch.tensor(_pipe["X_train_pca_ohe"], dtype=torch.float32).to(device)
+    train_y = torch.tensor(y_tr_s, dtype=torch.float32).to(device)
+    test_x = torch.tensor(_pipe["X_test_pca_ohe"], dtype=torch.float32).to(device)
+
+    if variant == "baseline":
+        latent_dim, hidden1, hidden2, dropout, lr_feat, lr_gp, wd, epochs = (
+            4, 64, 32, 0.1, 0.005, 0.01, 1e-4, 100
+        )
+    else:
+        # Konfigurasi DKL Tuned
+        latent_dim, hidden1, hidden2, dropout, lr_feat, lr_gp, wd, epochs = (
+            4, 64, 32, 0.1, 0.003, 0.01, 1e-3, 100
+        )
+
+    torch.manual_seed(42)
+    lik = gpytorch.likelihoods.GaussianLikelihood().to(device)
+    fe = FeatureExtractor(train_x.shape[1], latent_dim, hidden1, hidden2, dropout).to(device)
+    mdl = DKLGPModel(train_x, train_y, lik, fe, latent_dim).to(device)
+
+    mdl.train()
+    lik.train()
+    opt = torch.optim.Adam(
+        [
+            {"params": mdl.feature_extractor.parameters(), "lr": lr_feat, "weight_decay": wd},
+            {"params": mdl.covar_module.parameters(), "lr": lr_gp},
+            {"params": mdl.mean_module.parameters(), "lr": lr_gp},
+            {"params": mdl.likelihood.parameters(), "lr": lr_gp},
+        ]
+    )
+    mll_fn = gpytorch.mlls.ExactMarginalLogLikelihood(lik, mdl)
+    for _ in range(epochs):
+        opt.zero_grad()
+        loss = -mll_fn(mdl(train_x), train_y)
+        loss.backward()
+        opt.step()
+
+    mdl.eval()
+    lik.eval()
+    with torch.no_grad(), gpytorch.settings.fast_pred_var():
+        pred_s = lik(mdl(test_x)).mean.cpu().numpy()
+    y_pred = y_scaler.inverse_transform(pred_s.reshape(-1, 1)).ravel()
+    return mdl, lik, y_scaler, y_pred
+
+
+@st.cache_resource
+def train_tabm_model(_pipe, variant="baseline"):
+    y_scaler = StandardScaler()
+    y_tr_s = y_scaler.fit_transform(_pipe["y_train"].values.reshape(-1, 1)).ravel().astype(np.float32)
+
+    X_tr_num = _pipe["X_train_num_pca"]
+    X_te_num = _pipe["X_test_num_pca"]
+    X_tr_cat = _pipe["X_train_cat_ord"]
+    X_te_cat = _pipe["X_test_cat_ord"]
+    cardinalities = _pipe["cat_cardinalities"]
+
+    if variant == "baseline":
+        lr, wd, bs, k, n_blocks, d_block, epochs = 2e-3, 3e-4, 64, 16, 2, 128, 100
+    else:
+        # Konfigurasi TabM Tuned (Optuna best params)
+        lr, wd, bs, k, n_blocks, d_block, epochs = 2e-3, 1e-3, 128, 16, 2, 64, 100
+
+    torch.manual_seed(42)
+    tr_num = torch.tensor(X_tr_num, dtype=torch.float32)
+    tr_cat = torch.tensor(X_tr_cat, dtype=torch.long) if X_tr_cat is not None else None
+    tr_y = torch.tensor(y_tr_s, dtype=torch.float32)
+    te_num = torch.tensor(X_te_num, dtype=torch.float32, device=device)
+    te_cat = torch.tensor(X_te_cat, dtype=torch.long, device=device) if X_te_cat is not None else None
+
+    ds = TensorDataset(tr_num, tr_cat, tr_y) if tr_cat is not None else TensorDataset(tr_num, tr_y)
+    loader = DataLoader(ds, batch_size=bs, shuffle=True)
+
+    model = TabM.make(
+        n_num_features=X_tr_num.shape[1],
+        cat_cardinalities=cardinalities if cardinalities else None,
+        d_out=1,
+        k=k,
+        n_blocks=n_blocks,
+        d_block=d_block,
+    ).to(device)
+
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
+    for _ in range(epochs):
+        model.train()
+        for batch in loader:
+            optimizer.zero_grad()
+            if tr_cat is not None:
+                bx_n, bx_c, by = batch
+                preds = model(bx_n.to(device), bx_c.to(device)).squeeze(-1)
+            else:
+                bx_n, by = batch
+                preds = model(bx_n.to(device)).squeeze(-1)
+            by = by.to(device)
+            loss = F.mse_loss(preds, by.unsqueeze(-1).expand_as(preds))
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            optimizer.step()
+
+    model.eval()
+    with torch.no_grad():
+        raw_preds = model(te_num, te_cat).squeeze(-1) if te_cat is not None else model(te_num).squeeze(-1)
+        y_pred_s = raw_preds.mean(dim=1).cpu().numpy()
+    y_pred = y_scaler.inverse_transform(y_pred_s.reshape(-1, 1)).ravel()
+    return model, y_scaler, y_pred
+
+
+@st.cache_resource
+def train_tabdpt_model(_pipe):
+    y_tr = _pipe["y_train"].to_numpy(dtype=np.float32)
+    mdl = TabDPTRegressor()
+    mdl.fit(_pipe["X_train_pca_ohe"], y_tr)
+    y_pred = np.asarray(mdl.predict(_pipe["X_test_pca_ohe"])).ravel()
+    return mdl, y_pred
+
+
+def prepare_single_input(input_dict, pipe_res):
+    in_df = pd.DataFrame([input_dict])
+    num_pca_arr = pipe_res["pca_transformer_num"].transform(in_df)
+    pca_num_df = pd.DataFrame(num_pca_arr, columns=pipe_res["pca_num_names"])
+    cat_df = in_df[pipe_res["pca_cat_cols"]].copy()
+    for cc in pipe_res["pca_cat_cols"]:
+        cat_df[cc] = pd.Categorical(
+            cat_df[cc], categories=pipe_res["X_all"][cc].cat.categories
+        )
+    X_in_pca_df = pd.concat([pca_num_df, cat_df], axis=1)
+
+    X_cat_ohe = (
+        pipe_res["ohe_pca"].transform(in_df[pipe_res["pca_cat_cols"]])
+        if pipe_res["pca_cat_cols"]
+        else np.empty((1, 0))
+    )
+    X_in_pca_ohe = np.hstack([num_pca_arr, X_cat_ohe]).astype(np.float32)
+
+    if pipe_res["cat_encoder_tabm"] is not None:
+        X_in_cat_ord = pipe_res["cat_encoder_tabm"].transform(
+            in_df[pipe_res["pca_cat_cols"]].astype(str)
+        ).astype(np.int64)
+        X_in_cat_ord = np.clip(X_in_cat_ord, 0, None)
+    else:
+        X_in_cat_ord = None
+
+    return X_in_pca_df, num_pca_arr.astype(np.float32), X_in_pca_ohe, X_in_cat_ord
+
+
+# =============================================================================
+# LOAD AWAL (RINGAN: HANYA DATA & LIGHTGBM)
+# =============================================================================
 df_raw, df_clean, target_col = load_and_clean_data()
 stat_df = compute_cat_stats(df_clean, target_col)
-pipe_res = fit_pipeline_and_lgbm(df_clean, target_col)
+pipe_res = build_shared_pca_pipeline(df_clean, target_col)
+lgbm_models = train_lgbm_models(pipe_res)
 
-# Hasil Exact 7 Skenario (4 Model) dari Notebook Python Terbaru
+ALL_MODEL_NAMES = [
+    "LGBM Baseline",
+    "LGBM Tuned",
+    "DKL Baseline",
+    "DKL Tuned",
+    "TabM Baseline",
+    "TabM Tuned",
+    "TabDPT",
+]
+
+# Hasil Benchmark Referensi Exact 7 Skenario (4 Model)
 final_comparison = pd.DataFrame(
     [
         {"Model": "TabDPT", "RMSE": 1058.08, "MAE": 731.86, "R2": 0.9876},
@@ -431,45 +699,69 @@ with tab2:
     )
     st.dataframe(pipe_res["loadings_agro"], use_container_width=True, hide_index=True)
 
-    st.subheader("Diagnostik Prediksi pada Data Uji (LightGBM — Grouped PCA)")
+    st.subheader("Diagnostik Prediksi pada Data Uji (Semua 4 Model / 7 Skenario)")
     diag_choice = st.selectbox(
-        "Pilih Model Diagnostik:", ["LGBM Tuned", "LGBM Baseline"], key="diag_mdl"
+        "Pilih Model Diagnostik:", ALL_MODEL_NAMES, index=1, key="diag_mdl"
     )
-    y_test_v = pipe_res["y_test"].values
-    y_pred_v = (
-        pipe_res["pred_tuned"] if diag_choice == "LGBM Tuned" else pipe_res["pred_base"]
+    st.caption(
+        "Model LightGBM langsung tersedia. Model **DKL**, **TabM**, dan **TabDPT** akan "
+        "dilatih/diinferensi otomatis saat Anda menekan tombol di bawah (di-cache agar cepat dipakai ulang)."
     )
 
-    d1, d2 = st.columns(2)
-    with d1:
-        fig_scat = px.scatter(
-            x=y_test_v,
-            y=y_pred_v,
-            opacity=0.6,
-            labels={"x": "Aktual (Kg)", "y": "Prediksi (Kg)"},
-            title=f"Aktual vs Prediksi — {diag_choice}",
-        )
-        min_v = float(min(y_test_v.min(), y_pred_v.min()))
-        max_v = float(max(y_test_v.max(), y_pred_v.max()))
-        fig_scat.add_shape(
-            type="line",
-            x0=min_v,
-            y0=min_v,
-            x1=max_v,
-            y1=max_v,
-            line=dict(color="red", dash="dash"),
-        )
-        st.plotly_chart(fig_scat, use_container_width=True)
+    if st.button(f"Tampilkan Diagnostik: {diag_choice}", key="btn_diag"):
+        y_test_v = pipe_res["y_test"].values
+        with st.spinner(f"Menjalankan evaluasi {diag_choice}..."):
+            if diag_choice in lgbm_models:
+                _, y_pred_v = lgbm_models[diag_choice]
+            elif diag_choice == "DKL Baseline":
+                _, _, _, y_pred_v = train_dkl_model(pipe_res, "baseline")
+            elif diag_choice == "DKL Tuned":
+                _, _, _, y_pred_v = train_dkl_model(pipe_res, "tuned")
+            elif diag_choice == "TabM Baseline":
+                _, _, y_pred_v = train_tabm_model(pipe_res, "baseline")
+            elif diag_choice == "TabM Tuned":
+                _, _, y_pred_v = train_tabm_model(pipe_res, "tuned")
+            else:
+                _, y_pred_v = train_tabdpt_model(pipe_res)
 
-    with d2:
-        res_v = y_test_v - y_pred_v
-        fig_res = px.histogram(
-            x=res_v,
-            nbins=30,
-            labels={"x": "Residual (Kg)"},
-            title=f"Distribusi Residual — {diag_choice}",
-        )
-        st.plotly_chart(fig_res, use_container_width=True)
+        rmse_v = np.sqrt(mean_squared_error(y_test_v, y_pred_v))
+        mae_v = mean_absolute_error(y_test_v, y_pred_v)
+        r2_v = r2_score(y_test_v, y_pred_v)
+        m1, m2, m3 = st.columns(3)
+        m1.metric("RMSE (Live Run)", f"{rmse_v:,.2f} Kg")
+        m2.metric("MAE (Live Run)", f"{mae_v:,.2f} Kg")
+        m3.metric("R² (Live Run)", f"{r2_v:.4f}")
+
+        d1, d2 = st.columns(2)
+        with d1:
+            fig_scat = px.scatter(
+                x=y_test_v,
+                y=y_pred_v,
+                opacity=0.6,
+                labels={"x": "Aktual (Kg)", "y": "Prediksi (Kg)"},
+                title=f"Aktual vs Prediksi — {diag_choice}",
+            )
+            min_v = float(min(y_test_v.min(), y_pred_v.min()))
+            max_v = float(max(y_test_v.max(), y_pred_v.max()))
+            fig_scat.add_shape(
+                type="line",
+                x0=min_v,
+                y0=min_v,
+                x1=max_v,
+                y1=max_v,
+                line=dict(color="red", dash="dash"),
+            )
+            st.plotly_chart(fig_scat, use_container_width=True)
+
+        with d2:
+            res_v = y_test_v - y_pred_v
+            fig_res = px.histogram(
+                x=res_v,
+                nbins=30,
+                labels={"x": "Residual (Kg)"},
+                title=f"Distribusi Residual — {diag_choice}",
+            )
+            st.plotly_chart(fig_res, use_container_width=True)
 
 # =============================================================================
 # TAB 3: SIMULASI PREDIKSI
@@ -477,10 +769,11 @@ with tab2:
 with tab3:
     st.subheader("Simulasi Prediksi Hasil Panen Padi (Kg)")
 
-    st.markdown("**Langkah 1: Pilih Model Prediksi**")
+    st.markdown("**Langkah 1: Pilih Model Prediksi (4 Model / 7 Skenario)**")
     mdl_choice = st.selectbox(
         "Model (Pipeline Grouped PCA):",
-        ["LGBM Tuned", "LGBM Baseline"],
+        ALL_MODEL_NAMES,
+        index=1,
         key="pred_mdl",
     )
 
@@ -518,20 +811,38 @@ with tab3:
 
     st.markdown("**Langkah 3: Jalankan Prediksi**")
     if st.button("Prediksi Paddy Yield (Kg)", type="primary"):
-        in_df = pd.DataFrame([input_dict])
-        num_pca_arr = pipe_res["pca_transformer_num"].transform(in_df)
-        pca_num_df = pd.DataFrame(num_pca_arr, columns=pipe_res["pca_num_names"])
-        cat_df = in_df[pipe_res["pca_cat_cols"]].copy()
-        for cc in pipe_res["pca_cat_cols"]:
-            cat_df[cc] = pd.Categorical(
-                cat_df[cc], categories=pipe_res["X_all"][cc].cat.categories
-            )
-        X_in_pca = pd.concat([pca_num_df, cat_df], axis=1)
-
-        model_use = (
-            pipe_res["lgbm_tuned"]
-            if mdl_choice == "LGBM Tuned"
-            else pipe_res["lgbm_base"]
+        X_in_pca_df, X_in_num, X_in_ohe, X_in_cat_ord = prepare_single_input(
+            input_dict, pipe_res
         )
-        y_hat = float(model_use.predict(X_in_pca)[0])
+        with st.spinner(f"Menghitung prediksi dengan {mdl_choice}..."):
+            if mdl_choice in lgbm_models:
+                mdl, _ = lgbm_models[mdl_choice]
+                y_hat = float(mdl.predict(X_in_pca_df)[0])
+            elif mdl_choice in ("DKL Baseline", "DKL Tuned"):
+                variant = "baseline" if mdl_choice == "DKL Baseline" else "tuned"
+                mdl, lik, y_scaler, _ = train_dkl_model(pipe_res, variant)
+                x_t = torch.tensor(X_in_ohe, dtype=torch.float32).to(device)
+                mdl.eval()
+                lik.eval()
+                with torch.no_grad(), gpytorch.settings.fast_pred_var():
+                    pred_s = lik(mdl(x_t)).mean.cpu().numpy()
+                y_hat = float(y_scaler.inverse_transform(pred_s.reshape(-1, 1)).ravel()[0])
+            elif mdl_choice in ("TabM Baseline", "TabM Tuned"):
+                variant = "baseline" if mdl_choice == "TabM Baseline" else "tuned"
+                mdl, y_scaler, _ = train_tabm_model(pipe_res, variant)
+                t_num = torch.tensor(X_in_num, dtype=torch.float32, device=device)
+                t_cat = (
+                    torch.tensor(X_in_cat_ord, dtype=torch.long, device=device)
+                    if X_in_cat_ord is not None
+                    else None
+                )
+                mdl.eval()
+                with torch.no_grad():
+                    raw_p = mdl(t_num, t_cat).squeeze(-1) if t_cat is not None else mdl(t_num).squeeze(-1)
+                    pred_s = raw_p.mean(dim=1).cpu().numpy()
+                y_hat = float(y_scaler.inverse_transform(pred_s.reshape(-1, 1)).ravel()[0])
+            else:
+                mdl, _ = train_tabdpt_model(pipe_res)
+                y_hat = float(np.asarray(mdl.predict(X_in_ohe)).ravel()[0])
+
         st.success(f"### Estimasi Total Hasil Panen ({mdl_choice}): **{y_hat:,.2f} Kg**")
