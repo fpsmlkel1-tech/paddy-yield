@@ -26,27 +26,130 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 
 # =============================================================================
-# KONFIGURASI HALAMAN & DEVICE
+# 1. KONFIGURASI HALAMAN & DEVICE
 # =============================================================================
 st.set_page_config(
     page_title="Dashboard Prediksi Hasil Panen Padi",
     page_icon="🌾",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 torch.manual_seed(42)
 np.random.seed(42)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-st.title("🌾 Dashboard Analisis & Prediksi Hasil Panen Padi")
+# =============================================================================
+# 2. CSS KUSTOM: TEMA PADI + POSISI TOMBOL SIDEBAR DI KIRI JUDUL
+# =============================================================================
 st.markdown(
-    "Eksplorasi data (EDA), pipeline **Grouped PCA**, perbandingan "
-    "**4 Model (7 Skenario Baseline & Tuned: LightGBM, DKL, TabM, TabDPT)**, "
-    "serta simulasi prediksi **Paddy yield (in Kg)**."
+    """
+    <style>
+        /* Latar belakang utama bernuansa krem hijau lembut */
+        .stApp {
+            background-color: #F9FBF7;
+        }
+
+        /* Sidebar kiri dengan warna hijau padi muda & aksen emas gabah */
+        section[data-testid="stSidebar"] {
+            background-color: #EEF4EA;
+            border-right: 3px solid #D4AF37;
+        }
+
+        section[data-testid="stSidebar"] h1,
+        section[data-testid="stSidebar"] h2,
+        section[data-testid="stSidebar"] h3,
+        section[data-testid="stSidebar"] label {
+            color: #1B5E20 !important;
+            font-weight: 600;
+        }
+
+        /* Header atas agar menyatu rapi dengan tema */
+        header[data-testid="stHeader"] {
+            background-color: rgba(249, 251, 247, 0.92);
+            border-bottom: 1px solid #C8E6C9;
+        }
+
+        /* Styling tombol buka/tutup sidebar di pojok kiri atas (sebelah kiri judul) */
+        button[data-testid="stSidebarCollapseButton"],
+        div[data-testid="collapsedControl"] button {
+            background-color: #2E7D32 !important;
+            color: #FFFFFF !important;
+            border-radius: 8px !important;
+            border: 1.5px solid #D4AF37 !important;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.15);
+        }
+
+        /* Kartu Header Judul Utama */
+        .paddy-header {
+            background: linear-gradient(135deg, #1B5E20 0%, #2E7D32 65%, #558B2F 100%);
+            padding: 20px 26px;
+            border-radius: 14px;
+            color: #FFFFFF;
+            border-left: 8px solid #FBC02D;
+            box-shadow: 0 4px 12px rgba(27, 94, 32, 0.18);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+        .paddy-header h1 {
+            margin: 0;
+            font-size: 1.8rem;
+            color: #FFFFFF !important;
+            font-weight: 700;
+        }
+        .paddy-header p {
+            margin: 4px 0 0 0;
+            font-size: 0.95rem;
+            color: #E8F5E9;
+        }
+
+        /* Kartu KPI / Metric */
+        div[data-testid="stMetric"] {
+            background-color: #FFFFFF;
+            border: 1px solid #C8E6C9;
+            border-left: 5px solid #2E7D32;
+            padding: 14px 16px;
+            border-radius: 10px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+        }
+        div[data-testid="stMetricLabel"] {
+            color: #33691E !important;
+            font-weight: 600;
+        }
+        div[data-testid="stMetricValue"] {
+            color: #1B5E20 !important;
+        }
+
+        /* Tombol Utama */
+        div.stButton > button[kind="primary"] {
+            background: linear-gradient(90deg, #2E7D32, #388E3C);
+            color: #FFFFFF;
+            border: 1px solid #D4AF37;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        div.stButton > button[kind="primary"]:hover {
+            background: linear-gradient(90deg, #1B5E20, #2E7D32);
+            border-color: #FBC02D;
+        }
+
+        /* Tombol Sekunder */
+        div.stButton > button:not([kind="primary"]) {
+            border: 1px solid #2E7D32;
+            color: #1B5E20;
+            background-color: #FFFFFF;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 # =============================================================================
-# HELPER & LOAD DATA (DENGAN CACHE)
+# 3. HELPER & LOAD DATA (DENGAN CACHE)
 # =============================================================================
 def clean_col_name(col):
     return re.sub(r"[^A-Za-z0-9_]+", "_", col).strip("_")
@@ -128,7 +231,7 @@ def compute_cat_stats(df_clean, target_col):
 
 
 # =============================================================================
-# SHARED PIPELINE: GROUPED PCA (ANTI-DATA LEAKAGE)
+# 4. SHARED PIPELINE: GROUPED PCA (ANTI-DATA LEAKAGE)
 # =============================================================================
 @st.cache_resource
 def build_shared_pca_pipeline(df_clean, target_col):
@@ -345,7 +448,7 @@ def build_shared_pca_pipeline(df_clean, target_col):
 
 
 # =============================================================================
-# ARSITEKTUR MODEL DKL
+# 5. ARSITEKTUR MODEL DKL
 # =============================================================================
 class FeatureExtractor(nn.Module):
     def __init__(self, input_dim, latent_dim=4, hidden1=64, hidden2=32, dropout=0.1):
@@ -381,7 +484,7 @@ class DKLGPModel(gpytorch.models.ExactGP):
 
 
 # =============================================================================
-# FUNGSI TRAINING & CACHE PER MODEL (4 MODEL / 7 SKENARIO)
+# 6. FUNGSI TRAINING & CACHE PER MODEL (4 MODEL / 7 SKENARIO)
 # =============================================================================
 @st.cache_resource
 def train_lgbm_models(_pipe):
@@ -427,7 +530,6 @@ def train_dkl_model(_pipe, variant="baseline"):
             4, 64, 32, 0.1, 0.005, 0.01, 1e-4, 100
         )
     else:
-        # Konfigurasi DKL Tuned
         latent_dim, hidden1, hidden2, dropout, lr_feat, lr_gp, wd, epochs = (
             4, 64, 32, 0.1, 0.003, 0.01, 1e-3, 100
         )
@@ -476,7 +578,6 @@ def train_tabm_model(_pipe, variant="baseline"):
     if variant == "baseline":
         lr, wd, bs, k, n_blocks, d_block, epochs = 2e-3, 3e-4, 64, 16, 2, 128, 100
     else:
-        # Konfigurasi TabM Tuned (Optuna best params)
         lr, wd, bs, k, n_blocks, d_block, epochs = 2e-3, 1e-3, 128, 16, 2, 64, 100
 
     torch.manual_seed(42)
@@ -562,7 +663,7 @@ def prepare_single_input(input_dict, pipe_res):
 
 
 # =============================================================================
-# LOAD AWAL (RINGAN: HANYA DATA & LIGHTGBM)
+# 7. LOAD DATA AWAL & BENCHMARK 4 MODEL (7 SKENARIO)
 # =============================================================================
 df_raw, df_clean, target_col = load_and_clean_data()
 stat_df = compute_cat_stats(df_clean, target_col)
@@ -579,7 +680,6 @@ ALL_MODEL_NAMES = [
     "TabDPT",
 ]
 
-# Hasil Benchmark Referensi Exact 7 Skenario (4 Model)
 final_comparison = pd.DataFrame(
     [
         {"Model": "TabDPT", "RMSE": 1058.08, "MAE": 731.86, "R2": 0.9876},
@@ -593,27 +693,61 @@ final_comparison = pd.DataFrame(
 )
 
 # =============================================================================
-# NAVIGASI 3 TAB UTAMA
+# 8. SIDEBAR KIRI DENGAN GAMBAR & IKON TEMA PADI
 # =============================================================================
-tab1, tab2, tab3 = st.tabs(
-    [
-        "1. Gambaran Dataset & EDA",
-        "2. Model & Evaluasi",
-        "3. Simulasi Prediksi",
-    ]
+with st.sidebar:
+    st.image(
+        "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=600&q=80",
+        caption="🌾 Analitik Produksi Padi",
+        use_container_width=True,
+    )
+    st.markdown("### 🧭 Menu Navigasi")
+    menu = st.radio(
+        "Pilih Halaman:",
+        [
+            "📊 1. Gambaran Dataset & EDA",
+            "🤖 2. Model & Evaluasi",
+            "🧮 3. Simulasi Prediksi",
+        ],
+        label_visibility="collapsed",
+    )
+    st.markdown("---")
+    st.info(
+        f"🌱 **Info Dataset & Pipeline**\n"
+        f"- Baris awal: {df_raw.shape[0]:,}\n"
+        f"- Baris bersih: {df_clean.shape[0]:,}\n"
+        f"- Fitur asli: {df_clean.shape[1] - 1}\n"
+        f"- Target: `{target_col}`\n"
+        f"- Model: **4 Model (7 Skenario)**"
+    )
+
+# =============================================================================
+# 9. HEADER JUDUL UTAMA (DI SEBELAH KANAN TOMBOL TOGGLE SIDEBAR)
+# =============================================================================
+st.markdown(
+    """
+    <div class="paddy-header">
+        <div style="font-size: 2.8rem; line-height: 1;">🌾</div>
+        <div>
+            <h1>Dashboard Analisis & Prediksi Hasil Panen Padi</h1>
+            <p>Eksplorasi Data (EDA) • Pipeline Grouped PCA • Evaluasi 4 Model (LightGBM, DKL, TabM, TabDPT) • Simulasi Prediksi</p>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 # =============================================================================
-# TAB 1: GAMBARAN DATASET & EDA
+# HALAMAN 1: GAMBARAN DATASET & EDA
 # =============================================================================
-with tab1:
+if menu == "📊 1. Gambaran Dataset & EDA":
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Baris Awal", f"{df_raw.shape[0]:,}")
-    c2.metric("Baris Bersih", f"{df_clean.shape[0]:,}")
-    c3.metric("Jumlah Fitur Asli", df_clean.shape[1] - 1)
-    c4.metric("Rata-rata Panen", f"{df_clean[target_col].mean():,.1f} Kg")
+    c1.metric("📄 Baris Awal", f"{df_raw.shape[0]:,}")
+    c2.metric("✨ Baris Bersih", f"{df_clean.shape[0]:,}")
+    c3.metric("🧩 Jumlah Fitur Asli", df_clean.shape[1] - 1)
+    c4.metric("🌾 Rata-rata Panen", f"{df_clean[target_col].mean():,.1f} Kg")
 
-    st.subheader("Pratinjau Data Bersih (`df_clean`)")
+    st.subheader("📋 Pratinjau Data Bersih (`df_clean`)")
     st.dataframe(df_clean.head(15), use_container_width=True)
 
     col_left, col_right = st.columns(2)
@@ -624,8 +758,9 @@ with tab1:
             nbins=30,
             marginal="box",
             title=f"Distribusi {target_col}",
-            color_discrete_sequence=["teal"],
+            color_discrete_sequence=["#2E7D32"],
         )
+        fig_hist.update_layout(paper_bgcolor="#F9FBF7", plot_bgcolor="#FFFFFF")
         st.plotly_chart(fig_hist, use_container_width=True)
 
     with col_right:
@@ -637,13 +772,15 @@ with tab1:
             y=target_col,
             color=sel_cat,
             title=f"{target_col} vs {sel_cat}",
+            color_discrete_sequence=["#2E7D32", "#D4AF37", "#558B2F", "#8D6E63", "#AFB42B", "#388E3C"],
         )
+        fig_box.update_layout(paper_bgcolor="#F9FBF7", plot_bgcolor="#FFFFFF")
         st.plotly_chart(fig_box, use_container_width=True)
 
-    st.subheader("Uji Statistik Fitur Kategorikal (ANOVA, Kruskal-Wallis & Eta-squared)")
+    st.subheader("📐 Uji Statistik Fitur Kategorikal (ANOVA, Kruskal-Wallis & Eta-squared)")
     st.dataframe(stat_df, use_container_width=True, hide_index=True)
 
-    st.subheader("Korelasi Pearson Fitur Numerik terhadap Target")
+    st.subheader("🔗 Korelasi Pearson Fitur Numerik terhadap Target")
     num_clean = df_clean.select_dtypes(include="float64").columns.tolist()
     target_corr = df_clean[num_clean].corr()[target_col].drop(target_col).sort_values()
     fig_corr = px.bar(
@@ -651,18 +788,18 @@ with tab1:
         y=target_corr.index,
         orientation="h",
         color=target_corr.values,
-        color_continuous_scale="RdBu",
+        color_continuous_scale=["#C62828", "#F9FBF7", "#2E7D32"],
         labels={"x": "Korelasi Pearson", "y": "Fitur"},
         title=f"Korelasi Fitur Numerik terhadap {target_col}",
     )
-    fig_corr.update_layout(height=600)
+    fig_corr.update_layout(height=600, paper_bgcolor="#F9FBF7", plot_bgcolor="#FFFFFF")
     st.plotly_chart(fig_corr, use_container_width=True)
 
 # =============================================================================
-# TAB 2: MODEL & EVALUASI
+# HALAMAN 2: MODEL & EVALUASI
 # =============================================================================
-with tab2:
-    st.subheader("Perbandingan Final 4 Model (7 Skenario Baseline & Tuned)")
+elif menu == "🤖 2. Model & Evaluasi":
+    st.subheader("🏆 Perbandingan Final 4 Model (7 Skenario Baseline & Tuned)")
     st.dataframe(final_comparison, use_container_width=True, hide_index=True)
 
     c1, c2, c3 = st.columns(3)
@@ -673,7 +810,9 @@ with tab2:
             y="Model",
             orientation="h",
             title="RMSE (Kg) — Lebih kecil lebih baik",
+            color_discrete_sequence=["#2E7D32"],
         )
+        fig_rmse.update_layout(paper_bgcolor="#F9FBF7", plot_bgcolor="#FFFFFF")
         st.plotly_chart(fig_rmse, use_container_width=True)
     with c2:
         fig_mae = px.bar(
@@ -682,7 +821,9 @@ with tab2:
             y="Model",
             orientation="h",
             title="MAE (Kg) — Lebih kecil lebih baik",
+            color_discrete_sequence=["#D4AF37"],
         )
+        fig_mae.update_layout(paper_bgcolor="#F9FBF7", plot_bgcolor="#FFFFFF")
         st.plotly_chart(fig_mae, use_container_width=True)
     with c3:
         fig_r2 = px.bar(
@@ -691,15 +832,17 @@ with tab2:
             y="Model",
             orientation="h",
             title="R² — Lebih besar lebih baik",
+            color_discrete_sequence=["#558B2F"],
         )
+        fig_r2.update_layout(paper_bgcolor="#F9FBF7", plot_bgcolor="#FFFFFF")
         st.plotly_chart(fig_r2, use_container_width=True)
 
     st.subheader(
-        f"Grouped PCA — Loadings PC_Agronomi (Explained Variance: {pipe_res['agro_var_pct']}%)"
+        f"🌿 Grouped PCA — Loadings PC_Agronomi (Explained Variance: {pipe_res['agro_var_pct']}%)"
     )
     st.dataframe(pipe_res["loadings_agro"], use_container_width=True, hide_index=True)
 
-    st.subheader("Diagnostik Prediksi pada Data Uji (Semua 4 Model / 7 Skenario)")
+    st.subheader("🔍 Diagnostik Prediksi pada Data Uji (Semua 4 Model / 7 Skenario)")
     diag_choice = st.selectbox(
         "Pilih Model Diagnostik:", ALL_MODEL_NAMES, index=1, key="diag_mdl"
     )
@@ -708,7 +851,7 @@ with tab2:
         "dilatih/diinferensi otomatis saat Anda menekan tombol di bawah (di-cache agar cepat dipakai ulang)."
     )
 
-    if st.button(f"Tampilkan Diagnostik: {diag_choice}", key="btn_diag"):
+    if st.button(f"📈 Tampilkan Diagnostik: {diag_choice}", key="btn_diag"):
         y_test_v = pipe_res["y_test"].values
         with st.spinner(f"Menjalankan evaluasi {diag_choice}..."):
             if diag_choice in lgbm_models:
@@ -737,9 +880,10 @@ with tab2:
             fig_scat = px.scatter(
                 x=y_test_v,
                 y=y_pred_v,
-                opacity=0.6,
+                opacity=0.65,
                 labels={"x": "Aktual (Kg)", "y": "Prediksi (Kg)"},
                 title=f"Aktual vs Prediksi — {diag_choice}",
+                color_discrete_sequence=["#2E7D32"],
             )
             min_v = float(min(y_test_v.min(), y_pred_v.min()))
             max_v = float(max(y_test_v.max(), y_pred_v.max()))
@@ -749,8 +893,9 @@ with tab2:
                 y0=min_v,
                 x1=max_v,
                 y1=max_v,
-                line=dict(color="red", dash="dash"),
+                line=dict(color="#D4AF37", dash="dash", width=2),
             )
+            fig_scat.update_layout(paper_bgcolor="#F9FBF7", plot_bgcolor="#FFFFFF")
             st.plotly_chart(fig_scat, use_container_width=True)
 
         with d2:
@@ -760,14 +905,16 @@ with tab2:
                 nbins=30,
                 labels={"x": "Residual (Kg)"},
                 title=f"Distribusi Residual — {diag_choice}",
+                color_discrete_sequence=["#558B2F"],
             )
+            fig_res.update_layout(paper_bgcolor="#F9FBF7", plot_bgcolor="#FFFFFF")
             st.plotly_chart(fig_res, use_container_width=True)
 
 # =============================================================================
-# TAB 3: SIMULASI PREDIKSI
+# HALAMAN 3: SIMULASI PREDIKSI
 # =============================================================================
-with tab3:
-    st.subheader("Simulasi Prediksi Hasil Panen Padi (Kg)")
+elif menu == "🧮 3. Simulasi Prediksi":
+    st.subheader("🌾 Simulasi Prediksi Hasil Panen Padi (Kg)")
 
     st.markdown("**Langkah 1: Pilih Model Prediksi (4 Model / 7 Skenario)**")
     mdl_choice = st.selectbox(
@@ -810,7 +957,7 @@ with tab3:
                 )
 
     st.markdown("**Langkah 3: Jalankan Prediksi**")
-    if st.button("Prediksi Paddy Yield (Kg)", type="primary"):
+    if st.button("🌾 Prediksi Paddy Yield (Kg)", type="primary"):
         X_in_pca_df, X_in_num, X_in_ohe, X_in_cat_ord = prepare_single_input(
             input_dict, pipe_res
         )
@@ -845,4 +992,4 @@ with tab3:
                 mdl, _ = train_tabdpt_model(pipe_res)
                 y_hat = float(np.asarray(mdl.predict(X_in_ohe)).ravel()[0])
 
-        st.success(f"### Estimasi Total Hasil Panen ({mdl_choice}): **{y_hat:,.2f} Kg**")
+        st.success(f"### 🌾 Estimasi Total Hasil Panen ({mdl_choice}): **{y_hat:,.2f} Kg**")
