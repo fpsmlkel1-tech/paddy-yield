@@ -159,7 +159,7 @@ def clean_col_name(col):
 
 @st.cache_data
 def load_and_clean_data():
-    sheet_id = "1Pdqdl4m-3KItNFcRXRLnk2PAkf_6tv30ChbSMft54lc"
+    sheet_id = "1iju2bPCwPx1i2EOz57ac4IAxV4bcipCBwE4nN7nGpk0"
     sheet_name = "paddydataset"
     url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/gviz/tq?tqx=out:csv&sheet={sheet_name}"
 
