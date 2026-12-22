@@ -5,6 +5,8 @@ warnings.filterwarnings("ignore")
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
+import shap
 from scipy import stats
 import streamlit as st
 
@@ -633,8 +635,9 @@ def train_tabdpt_model(_pipe):
     return mdl, y_pred
 
 
-def prepare_single_input(input_dict, pipe_res):
-    in_df = pd.DataFrame([input_dict])
+def prepare_batch_input(in_df, pipe_res):
+    """Ubah tabel prediktor ASLI (banyak baris) menjadi input siap pakai tiap model."""
+    in_df = in_df.reset_index(drop=True)
     num_pca_arr = pipe_res["pca_transformer_num"].transform(in_df)
     pca_num_df = pd.DataFrame(num_pca_arr, columns=pipe_res["pca_num_names"])
     cat_df = in_df[pipe_res["pca_cat_cols"]].copy()
@@ -647,7 +650,7 @@ def prepare_single_input(input_dict, pipe_res):
     X_cat_ohe = (
         pipe_res["ohe_pca"].transform(in_df[pipe_res["pca_cat_cols"]])
         if pipe_res["pca_cat_cols"]
-        else np.empty((1, 0))
+        else np.empty((len(in_df), 0))
     )
     X_in_pca_ohe = np.hstack([num_pca_arr, X_cat_ohe]).astype(np.float32)
 
@@ -660,6 +663,258 @@ def prepare_single_input(input_dict, pipe_res):
         X_in_cat_ord = None
 
     return X_in_pca_df, num_pca_arr.astype(np.float32), X_in_pca_ohe, X_in_cat_ord
+
+
+def prepare_single_input(input_dict, pipe_res):
+    return prepare_batch_input(pd.DataFrame([input_dict]), pipe_res)
+
+
+# =============================================================================
+# 6B. SHAP PADA PREDIKTOR ASLI (BUKAN KOMPONEN PCA)
+# =============================================================================
+# Model + scaler + PCA + encoder dibungkus menjadi SATU fungsi:
+#     f(prediktor asli) -> prediksi panen (Kg)
+# SHAP mengacak kolom asli SEBELUM masuk PCA, sehingga kontribusinya langsung
+# milik fitur asli dan tidak perlu diterjemahkan dari PC1, PC2, dst.
+SHAP_SETTING = {  # jumlah data uji dijelaskan, data latar, jumlah permutasi
+    "LGBM": (100, 30, 2),
+    "DKL": (100, 30, 2),
+    "TabM": (100, 30, 2),
+    "TabDPT": (15, 8, 1),  # model besar -> sampel kecil agar tidak terlalu lama
+}
+GRUP_SKALA = "Skala lahan (luas + input pertanian)"
+GRUP_LABEL = {
+    "hectares": GRUP_SKALA,
+    "pca_agronomi": GRUP_SKALA,
+    "pca_air": "Hujan & irigasi",
+    "pca_suhu": "Suhu",
+    "pca_angin": "Kecepatan angin",
+    "pca_rh": "Kelembapan",
+}
+
+
+def get_feature_groups(pipe_res):
+    groups = {}
+    for name, _, cols in pipe_res["pca_transformer_num"].transformers_:
+        if name in GRUP_LABEL:
+            for c in cols:
+                groups[c] = GRUP_LABEL[name]
+    for c in pipe_res["pca_cat_cols"]:
+        if c.startswith("Wind_Direction"):
+            groups[c] = "Arah angin"
+        else:
+            groups[c] = {"Soil_Types": "Jenis tanah", "Nursery": "Persemaian"}.get(c, c)
+    return groups
+
+
+def make_batch_predictor(model_name, pipe_res, lgbm_models):
+    """Kembalikan fungsi: DataFrame prediktor asli -> array prediksi (Kg)."""
+    if model_name in lgbm_models:
+        mdl = lgbm_models[model_name][0]
+        return lambda d: mdl.predict(prepare_batch_input(d, pipe_res)[0])
+
+    variant = "baseline" if model_name.endswith("Baseline") else "tuned"
+    if model_name.startswith("DKL"):
+        mdl, lik, y_scaler, _ = train_dkl_model(pipe_res, variant)
+        mdl.eval()
+        lik.eval()
+
+        def predict_dkl(d):
+            x_t = torch.tensor(prepare_batch_input(d, pipe_res)[2]).to(device)
+            with torch.no_grad(), gpytorch.settings.fast_pred_var():
+                p = mdl(x_t).mean.cpu().numpy()
+            return y_scaler.inverse_transform(p.reshape(-1, 1)).ravel()
+
+        return predict_dkl
+
+    if model_name.startswith("TabM"):
+        mdl, y_scaler, _ = train_tabm_model(pipe_res, variant)
+        mdl.eval()
+
+        def predict_tabm(d):
+            _, x_num, _, x_cat = prepare_batch_input(d, pipe_res)
+            t_num = torch.tensor(x_num, device=device)
+            with torch.no_grad():
+                if x_cat is not None:
+                    p = mdl(t_num, torch.tensor(x_cat, dtype=torch.long, device=device))
+                else:
+                    p = mdl(t_num)
+            p = p.squeeze(-1).mean(dim=1).cpu().numpy()
+            return y_scaler.inverse_transform(p.reshape(-1, 1)).ravel()
+
+        return predict_tabm
+
+    mdl, _ = train_tabdpt_model(pipe_res)
+
+    def predict_tabdpt(d):
+        x = prepare_batch_input(d, pipe_res)[2]
+        try:  # 1 ensemble + seed tetap: lebih cepat dan hasilnya konsisten
+            p = mdl.predict(x, n_ensembles=1, seed=42)
+        except TypeError:  # versi tabdpt lama
+            p = mdl.predict(x)
+        return np.asarray(p).ravel()
+
+    return predict_tabdpt
+
+
+@st.cache_resource(show_spinner=False)
+def compute_shap_original(model_name, _pipe, _lgbm_models):
+    X_all = _pipe["X_all"]
+    cols = X_all.columns.tolist()
+    cat_maps = {c: X_all[c].cat.categories for c in _pipe["pca_cat_cols"]}
+
+    n_explain, n_bg, n_perm = SHAP_SETTING[model_name.split()[0]]
+    X_tr = X_all.loc[_pipe["y_train"].index]
+    X_te = X_all.loc[_pipe["y_test"].index]
+    X_bg = X_tr.sample(min(n_bg, len(X_tr)), random_state=42)
+    X_ex = X_te.sample(min(n_explain, len(X_te)), random_state=42)
+
+    # SHAP butuh matriks angka: kategori -> kode, lalu dikembalikan di dalam f()
+    def encode(d):
+        out = d.copy()
+        for c in cat_maps:
+            out[c] = out[c].cat.codes
+        return out.to_numpy(dtype=np.float64)
+
+    def decode(arr):
+        d = pd.DataFrame(arr, columns=cols)
+        for c, cats in cat_maps.items():
+            d[c] = np.asarray(cats, dtype=object)[d[c].astype(int)]
+        return d
+
+    predict = make_batch_predictor(model_name, _pipe, _lgbm_models)
+    explainer = shap.PermutationExplainer(
+        lambda arr: np.asarray(predict(decode(arr)), dtype=np.float64),
+        shap.maskers.Independent(encode(X_bg), max_samples=len(X_bg)),
+        seed=42,
+    )
+    exp = explainer(
+        encode(X_ex), max_evals=n_perm * (2 * len(cols) + 1), silent=True
+    )
+    return {
+        "shap": pd.DataFrame(exp.values, columns=cols),
+        "X": X_ex.reset_index(drop=True),
+        "base": float(np.ravel(exp.base_values)[0]),
+        "n_bg": len(X_bg),
+    }
+
+
+def describe_direction(x, s):
+    """Arah pengaruh satu fitur, dibaca dari pasangan (nilai fitur, nilai SHAP)."""
+    if s.abs().max() < 1e-6:
+        return "Tidak dipakai model"
+    if isinstance(x.dtype, pd.CategoricalDtype):
+        m = s.groupby(x.astype(str)).mean()
+        if m.max() - m.min() < 0.5 * s.abs().mean():
+            return "Arah berubah-ubah (tergantung fitur lain)"
+        return f"Tertinggi: {m.idxmax()} ({m.max():+,.0f} Kg), terendah: {m.idxmin()} ({m.min():+,.0f} Kg)"
+    r = stats.spearmanr(x, s)[0]
+    if np.isnan(r) or abs(r) < 0.3:
+        return "Tidak searah (non-linear)"
+    return "Nilai naik → prediksi naik" if r > 0 else "Nilai naik → prediksi turun"
+
+
+def summarize_shap(res, groups, label_map):
+    sv, X = res["shap"], res["X"]
+    ha = X["Hectares"].to_numpy()
+    feat = pd.DataFrame(
+        [
+            {
+                "kolom": c,
+                "Fitur": label_map.get(c, c),
+                "Kelompok": groups.get(c, "Lainnya"),
+                "Rata-rata |SHAP| (Kg)": sv[c].abs().mean(),
+                "Setara per hektar (Kg/Ha)": (sv[c].abs() / ha).mean(),
+                "Arah pengaruh": describe_direction(X[c], sv[c]),
+            }
+            for c in sv.columns
+        ]
+    ).sort_values("Rata-rata |SHAP| (Kg)", ascending=False, ignore_index=True)
+    # Kelompok: SHAP dijumlah dulu per baris, baru dimutlakkan
+    by_group = sv.T.groupby(lambda c: groups.get(c, "Lainnya")).sum().T
+    grp = by_group.abs().mean().sort_values(ascending=False)
+    return feat, grp
+
+
+def plot_importance(names, values, title, color="#2E7D32"):
+    names, values = list(names)[::-1], list(values)[::-1]
+    fig = go.Figure(
+        go.Bar(
+            x=values,
+            y=names,
+            orientation="h",
+            marker_color=color,
+            text=[f"{v:,.0f}" for v in values],
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="%{y}<br>%{x:,.1f} Kg<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        title=title,
+        height=130 + 30 * len(names),
+        margin=dict(r=60),
+        bargap=0.3,
+        paper_bgcolor="#F9FBF7",
+        plot_bgcolor="#FFFFFF",
+        xaxis=dict(title="Rata-rata |SHAP| (Kg)", gridcolor="#E8EDE4"),
+        yaxis=dict(automargin=True),
+    )
+    return fig
+
+
+def plot_beeswarm(res, feat, title):
+    """Satu titik = satu petak data uji; warna = nilai fitur (rendah -> tinggi)."""
+    rng = np.random.default_rng(42)
+    fig = go.Figure()
+    order = feat.iloc[::-1].reset_index(drop=True)
+    for i, row in order.iterrows():
+        x_raw, s = res["X"][row["kolom"]], res["shap"][row["kolom"]]
+        y = i + rng.uniform(-0.28, 0.28, len(s))
+        if isinstance(x_raw.dtype, pd.CategoricalDtype):
+            marker = dict(size=7, color="#8D6E63", opacity=0.6)
+        else:
+            span = x_raw.max() - x_raw.min()
+            marker = dict(
+                size=7,
+                opacity=0.8,
+                color=(x_raw - x_raw.min()) / (span if span > 0 else 1),
+                colorscale=[[0, "#B7DDB9"], [1, "#0F4A17"]],
+                cmin=0,
+                cmax=1,
+                showscale=False,
+            )
+        fig.add_trace(
+            go.Scatter(
+                x=s,
+                y=y,
+                mode="markers",
+                marker=marker,
+                customdata=x_raw.astype(str),
+                hovertemplate=row["Fitur"]
+                + " = %{customdata}<br>SHAP: %{x:+,.0f} Kg<extra></extra>",
+                showlegend=False,
+            )
+        )
+    for nm, col in [
+        ("Nilai rendah", "#B7DDB9"),
+        ("Nilai tinggi", "#0F4A17"),
+        ("Kategorikal", "#8D6E63"),
+    ]:
+        fig.add_trace(
+            go.Scatter(x=[None], y=[None], mode="markers", name=nm, marker=dict(size=9, color=col))
+        )
+    fig.add_vline(x=0, line_color="#9E9E9E", line_width=1)
+    fig.update_layout(
+        title=title,
+        height=190 + 34 * len(order),
+        paper_bgcolor="#F9FBF7",
+        plot_bgcolor="#FFFFFF",
+        legend=dict(orientation="h", y=-0.22 if len(order) < 12 else -0.16),
+        xaxis=dict(title="← menurunkan | SHAP (Kg) | menaikkan →", gridcolor="#E8EDE4"),
+        yaxis=dict(tickvals=list(range(len(order))), ticktext=order["Fitur"].tolist(), automargin=True),
+    )
+    return fig
 
 
 # =============================================================================
@@ -707,7 +962,8 @@ with st.sidebar:
         [
             "📊 1. Gambaran Dataset & EDA",
             "🤖 2. Model & Evaluasi",
-            "🧮 3. Simulasi Prediksi",
+            "🧠 3. Interpretasi SHAP",
+            "🧮 4. Simulasi Prediksi",
         ],
         label_visibility="collapsed",
     )
@@ -730,7 +986,7 @@ st.markdown(
         <div style="font-size: 2.8rem; line-height: 1;">🌾</div>
         <div>
             <h1>Dashboard Analisis & Prediksi Hasil Panen Padi</h1>
-            <p>Eksplorasi Data (EDA) • Pipeline Grouped PCA • Evaluasi 4 Model (LightGBM, DKL, TabM, TabDPT) • Simulasi Prediksi</p>
+            <p>Eksplorasi Data (EDA) • Pipeline Grouped PCA • Evaluasi 4 Model (LightGBM, DKL, TabM, TabDPT) • Interpretasi SHAP • Simulasi Prediksi</p>
         </div>
     </div>
     """,
@@ -911,9 +1167,170 @@ elif menu == "🤖 2. Model & Evaluasi":
             st.plotly_chart(fig_res, use_container_width=True)
 
 # =============================================================================
-# HALAMAN 3: SIMULASI PREDIKSI
+# HALAMAN 3: INTERPRETASI SHAP (PREDIKTOR ASLI)
 # =============================================================================
-elif menu == "🧮 3. Simulasi Prediksi":
+elif menu == "🧠 3. Interpretasi SHAP":
+    st.subheader("🧠 Prediktor Apa yang Paling Penting?")
+    st.markdown(
+        "Nilai **SHAP** menunjukkan berapa Kg sebuah fitur menaikkan atau menurunkan "
+        "prediksi panen dibanding rata-rata prediksi. Semua hasil di halaman ini memakai "
+        "**prediktor asli** (sebelum PCA), bukan PC1, PC2, dst."
+    )
+
+    shap_choice = st.selectbox(
+        "Pilih model yang dijelaskan:", ALL_MODEL_NAMES, index=1, key="shap_mdl"
+    )
+    st.session_state.setdefault("shap_ready", set())
+    if shap_choice not in lgbm_models and shap_choice not in st.session_state["shap_ready"]:
+        st.caption(
+            "SHAP untuk DKL, TabM, dan TabDPT butuh waktu lebih lama (model dilatih dulu). "
+            "TabDPT paling lama dan memakai sampel lebih kecil. Hasilnya disimpan di cache."
+        )
+        if st.button(f"🧠 Hitung SHAP: {shap_choice}", type="primary", key="btn_shap"):
+            st.session_state["shap_ready"].add(shap_choice)
+        else:
+            st.stop()
+
+    with st.spinner(f"Menghitung SHAP {shap_choice}..."):
+        shap_res = compute_shap_original(shap_choice, pipe_res, lgbm_models)
+
+    label_map = {clean_col_name(c): c for c in df_clean.columns}
+    feat_groups = get_feature_groups(pipe_res)
+    feat_imp, grp_imp = summarize_shap(shap_res, feat_groups, label_map)
+    is_scale = feat_imp["Kelompok"] == GRUP_SKALA
+    feat_other = feat_imp[~is_scale].reset_index(drop=True)
+    grp_other = grp_imp.drop(GRUP_SKALA)
+    col_imp, col_ha = "Rata-rata |SHAP| (Kg)", "Setara per hektar (Kg/Ha)"
+
+    # Cek struktur data yang menentukan cara membaca SHAP
+    X_shap_all = pipe_res["X_all"]
+    scale_cols = [c for c, g in feat_groups.items() if g == GRUP_SKALA and c != "Hectares"]
+    scale_corr = X_shap_all[scale_cols].corrwith(X_shap_all["Hectares"]).abs().min()
+    env_cols = [
+        c
+        for c, g in feat_groups.items()
+        if g in ("Hujan & irigasi", "Suhu", "Kecepatan angin", "Kelembapan", "Arah angin")
+    ]
+    n_env = len(X_shap_all[env_cols].drop_duplicates())
+    scale_kg = grp_imp[GRUP_SKALA]
+    mae_model = final_comparison.set_index("Model").loc[shap_choice, "MAE"]
+    if grp_other.iloc[0] < mae_model:
+        teks_error = (
+            f"Pengaruh terbesar di luar skala lahan (±{grp_other.iloc[0]:,.0f} Kg) masih lebih "
+            f"kecil daripada error rata-rata model (MAE {mae_model:,.0f} Kg), jadi peringkat "
+            f"di dalamnya lemah dan bisa berubah antarmodel."
+        )
+    else:
+        teks_error = (
+            f"Pengaruh terbesar di luar skala lahan (±{grp_other.iloc[0]:,.0f} Kg) sudah setara "
+            f"atau melebihi error rata-rata model (MAE {mae_model:,.0f} Kg). Bandingkan dengan "
+            f"model lain sebelum menyimpulkan, karena peringkatnya bisa berbeda."
+        )
+
+    k1, k2, k3 = st.columns(3)
+    k1.metric(f"🥇 Kelompok terpenting (±{scale_kg:,.0f} Kg)", "Skala lahan")
+    k2.metric(f"🥈 Kelompok berikutnya (±{grp_other.iloc[0]:,.0f} Kg)", grp_other.index[0])
+    k3.metric(f"🌱 Fitur teratas di luar skala lahan (±{feat_other.loc[0, col_imp]:,.0f} Kg)", feat_other.loc[0, "Fitur"])
+
+    st.markdown("#### 1️⃣ Kepentingan per kelompok prediktor")
+    st.plotly_chart(
+        plot_importance(grp_imp.index, grp_imp.values, f"Kepentingan per Kelompok — {shap_choice}"),
+        use_container_width=True,
+    )
+
+    st.markdown("#### 2️⃣ Kepentingan per prediktor asli")
+    tab_all, tab_other = st.tabs(["Semua prediktor", "Di luar skala lahan"])
+    for tab, data, judul in [
+        (tab_all, feat_imp, "Top 12 Prediktor"),
+        (tab_other, feat_other, "Top 12 Prediktor di Luar Skala Lahan"),
+    ]:
+        top = data[data[col_imp] > 1e-6].head(12)
+        with tab:
+            s1, s2 = st.columns(2)
+            s1.plotly_chart(
+                plot_importance(top["Fitur"], top[col_imp], judul),
+                use_container_width=True,
+                key=f"shap_bar_{judul}",
+            )
+            s2.plotly_chart(
+                plot_beeswarm(shap_res, top, "Arah Pengaruh (1 titik = 1 data uji)"),
+                use_container_width=True,
+                key=f"shap_bee_{judul}",
+            )
+
+    st.markdown("#### 3️⃣ Interpretasi")
+    top_scale = feat_imp[is_scale].iloc[0]
+    teks_top = "\n".join(
+        f"   {i + 1}. **{r['Fitur']}**: ±{r[col_imp]:,.0f} Kg per data "
+        f"(setara ±{r[col_ha]:,.0f} Kg/Ha). {r['Arah pengaruh']}."
+        for i, r in feat_other.head(5).iterrows()
+    )
+    ratio = scale_kg / grp_other.iloc[0] if grp_other.iloc[0] > 0 else np.inf
+    st.success(
+        f"**Skala lahan adalah penentu utama prediksi {shap_choice}.** Kelompok ini menggeser "
+        f"prediksi rata-rata ±{scale_kg:,.0f} Kg, sekitar {ratio:,.0f} kali kelompok berikutnya "
+        f"({grp_other.index[0]}, ±{grp_other.iloc[0]:,.0f} Kg). Wajar, karena targetnya total "
+        f"panen (Kg): lahan lebih luas menghasilkan panen total lebih besar.\n\n"
+        f"**Di luar skala lahan, lima prediktor terpenting:**\n\n{teks_top}"
+    )
+    st.warning(
+        f"**Batas pembacaan**\n\n"
+        f"- **Luas lahan dan input pertanian tidak bisa dipisahkan.** Benih, urea, kalium, "
+        f"pestisida, dan input lain di dataset ini selalu sebanding dengan luas lahan "
+        f"(korelasi terendah dengan Hectares: {scale_corr:.3f}). Urutan di dalam "
+        f"kelompok ini (tertinggi: {top_scale['Fitur']}) hanya menunjukkan kolom mana yang "
+        f"kebetulan dipakai model. "
+        f"Jangan disimpulkan bahwa menambah pupuk per hektar akan (atau tidak akan) menaikkan "
+        f"panen. Bacalah sebagai satu kelompok.\n"
+        f"- **Cuaca hanya punya {n_env} kombinasi unik** dari {len(X_shap_all):,} baris, sehingga "
+        f"hujan, suhu, angin, dan kelembapan saling terkait dan bisa membawa efek lokasi. "
+        f"Peringkat antarfitur cuaca bersifat indikatif.\n"
+        f"- **Ukuran efek.** {teks_error}\n"
+        f"- SHAP menjelaskan **cara model memprediksi**, bukan hubungan sebab-akibat."
+    )
+
+    st.markdown("#### 4️⃣ Telusuri satu prediktor")
+    dep_opts = feat_imp.loc[feat_imp[col_imp] > 1e-6, "Fitur"].tolist()
+    dep_default = dep_opts.index(feat_other.loc[0, "Fitur"]) if feat_other.loc[0, "Fitur"] in dep_opts else 0
+    dep_label = st.selectbox("Pilih prediktor:", dep_opts, index=dep_default, key=f"shap_dep_{shap_choice}")
+    dep_row = feat_imp[feat_imp["Fitur"] == dep_label].iloc[0]
+    dep_x = shap_res["X"][dep_row["kolom"]]
+    dep_df = pd.DataFrame({"nilai": dep_x.astype(str), "SHAP": shap_res["shap"][dep_row["kolom"]]})
+    if isinstance(dep_x.dtype, pd.CategoricalDtype):
+        dep_order = sorted(dep_df["nilai"].unique())
+    else:
+        dep_order = [str(v) for v in sorted(dep_x.unique())]
+    fig_dep = px.box(
+        dep_df,
+        x="nilai",
+        y="SHAP",
+        points="all",
+        category_orders={"nilai": dep_order},
+        labels={"nilai": dep_label, "SHAP": "Nilai SHAP (Kg)"},
+        title=f"Pengaruh {dep_label} terhadap Prediksi — {shap_choice}",
+        color_discrete_sequence=["#2E7D32"],
+    )
+    fig_dep.add_hline(y=0, line_color="#9E9E9E", line_width=1)
+    fig_dep.update_xaxes(type="category")
+    fig_dep.update_layout(paper_bgcolor="#F9FBF7", plot_bgcolor="#FFFFFF")
+    st.plotly_chart(fig_dep, use_container_width=True)
+    st.caption(
+        f"{dep_row['Arah pengaruh']}. Di atas garis 0 berarti menaikkan prediksi, di bawahnya menurunkan."
+    )
+
+    with st.expander("📋 Tabel lengkap SHAP semua prediktor"):
+        st.dataframe(
+            feat_imp.drop(columns="kolom").round(1), use_container_width=True, hide_index=True
+        )
+    st.caption(
+        f"Metode: Permutation SHAP pada {len(shap_res['X'])} data uji, {shap_res['n_bg']} data latar "
+        f"dari data latih. Rata-rata prediksi (nilai dasar): {shap_res['base']:,.0f} Kg."
+    )
+
+# =============================================================================
+# HALAMAN 4: SIMULASI PREDIKSI
+# =============================================================================
+elif menu == "🧮 4. Simulasi Prediksi":
     st.subheader("🌾 Simulasi Prediksi Hasil Panen Padi (Kg)")
 
     st.markdown("**Langkah 1: Pilih Model Prediksi (4 Model / 7 Skenario)**")
