@@ -1,7 +1,12 @@
 streamlit
-pandas
 numpy
+pandas
 plotly
 scipy
 scikit-learn
 lightgbm
+torch
+gpytorch
+optuna
+tabm
+tabdpt
