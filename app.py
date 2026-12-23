@@ -46,8 +46,9 @@ from torch.utils.data import DataLoader, TensorDataset
 TAMPILKAN_HALAMAN_KUSTOMISASI = True
 
 SHEET_ID = "1iju2bPCwPx1i2EOz57ac4IAxV4bcipCBwE4nN7nGpk0"
-SHEET_NAME = "paddydataset"
 FILE_TAMPILAN = Path(__file__).with_name("tampilan.json")
+# Hasil resmi dari notebook (opsional): parameter terbaik, tabel evaluasi, SHAP TabDPT
+FILE_HASIL = Path(__file__).with_name("hasil_notebook.json")
 
 ALL_MODEL_NAMES = [
     "LGBM Baseline",
@@ -240,8 +241,8 @@ TEKS = {
     "Halaman 3: SHAP": {
         "shap": "🧠 Prediktor Apa yang Paling Penting?",
         "shap_intro": "Nilai **SHAP** menunjukkan berapa Kg sebuah fitur menaikkan atau menurunkan "
-        "prediksi panen dibanding rata-rata prediksi. Semua hasil memakai **prediktor asli** "
-        "(sebelum PCA).",
+        "prediksi panen dibanding rata-rata prediksi. SHAP komponen PCA dikembalikan ke "
+        "**prediktor asli** sesuai bobot loading.",
         "shap_pilih": "Pilih model yang dijelaskan:",
         "shap_ket": "SHAP untuk DKL, TabM, dan TabDPT butuh waktu lebih lama karena model dilatih "
         "dulu. TabDPT paling lama dan memakai sampel lebih kecil.",
@@ -699,10 +700,7 @@ def clean_col_name(col):
 
 @st.cache_data
 def load_and_clean_data():
-    url = (
-        f"https://docs.google.com/spreadsheets/d/{SHEET_ID}"
-        f"/gviz/tq?tqx=out:csv&sheet={SHEET_NAME}"
-    )
+    url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv"
     df = pd.read_csv(url)
     df.columns = df.columns.str.strip()
 
@@ -725,8 +723,8 @@ def load_and_clean_data():
     # Target tetap total hasil panen (Hectares dipertahankan)
     target_col = "Paddy yield(in Kg)"
     df_clean = df.drop(columns=["Agriblock", "Variety", "Trash(in bundles)"], errors="ignore")
+    constant_cols = [c for c in df_clean.columns if df_clean[c].nunique(dropna=False) <= 1]
     df_clean = df_clean.drop_duplicates()
-    constant_cols = [c for c in df_clean.columns if df_clean[c].nunique() <= 1]
     df_clean = df_clean.drop(columns=constant_cols)
     return df, df_clean, target_col
 
@@ -737,7 +735,7 @@ def compute_cat_stats(df_clean, target_col):
     ss_total = ((y_all - y_all.mean()) ** 2).sum()
     results = []
     for col in df_clean.select_dtypes(include="category").columns:
-        groups = [g[target_col].dropna().values for _, g in df_clean.groupby(col, observed=True)]
+        groups = [g[target_col].dropna().values for _, g in df_clean.groupby(col, observed=False)]
         f_stat, p_anova = stats.f_oneway(*groups)
         h_stat, p_kruskal = stats.kruskal(*groups)
         ss_between = sum(len(g) * (g.mean() - y_all.mean()) ** 2 for g in groups if len(g) > 0)
@@ -931,21 +929,58 @@ class DKLGPModel(gpytorch.models.ExactGP):
 # =============================================================================
 # BAGIAN 8. TRAINING 4 MODEL (7 SKENARIO)
 # =============================================================================
-@st.cache_resource
-def train_lgbm_models(_pipe):
-    cats = _pipe["pca_cat_cols"] or "auto"
-    models = {
-        "LGBM Baseline": LGBMRegressor(random_state=42, verbose=-1),
-        "LGBM Tuned": LGBMRegressor(
+def baca_hasil_notebook():
+    try:
+        data = json.loads(FILE_HASIL.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+HASIL = baca_hasil_notebook()
+
+# Parameter baseline = nilai bawaan fungsi di notebook.
+# Parameter tuned = hasil RandomizedSearchCV / Optuna di notebook. Jika ada
+# hasil_notebook.json, nilai "tuned" di bawah diganti dengan isi file itu.
+PARAM = {
+    "LGBM": {
+        "tuned": dict(
             n_estimators=200,
             learning_rate=0.03,
             num_leaves=15,
             max_depth=5,
             min_child_samples=30,
-            reg_alpha=1.0,
-            random_state=42,
-            verbose=-1,
+            subsample=1.0,
+            colsample_bytree=1.0,
+            reg_alpha=0.1,
+            reg_lambda=1.0,
+        )
+    },
+    "DKL": {
+        "baseline": dict(
+            latent_dim=4, hidden1=64, hidden2=32, dropout=0.1,
+            lr_feat=0.005, lr_gp=0.01, weight_decay=1e-4,
         ),
+        "tuned": dict(
+            latent_dim=4, hidden1=64, hidden2=32, dropout=0.1,
+            lr_feat=0.003, lr_gp=0.01, weight_decay=1e-3,
+        ),
+    },
+    "TabM": {
+        "baseline": dict(lr=2e-3, weight_decay=3e-4, batch_size=64, k=16, n_blocks=2, d_block=128),
+        "tuned": dict(lr=2e-3, weight_decay=1e-3, batch_size=128, k=16, n_blocks=2, d_block=64),
+    },
+}
+for _m, _p in HASIL.get("best_params", {}).items():
+    PARAM[_m]["tuned"] = _p
+
+
+@st.cache_resource
+def train_lgbm_models(_pipe):
+    cats = _pipe["pca_cat_cols"] or "auto"
+    models = {
+        "LGBM Baseline": LGBMRegressor(random_state=42, verbose=-1),
+        "LGBM Tuned": LGBMRegressor(random_state=42, verbose=-1, **PARAM["LGBM"]["tuned"]),
     }
     hasil = {}
     for nama, m in models.items():
@@ -962,18 +997,24 @@ def train_dkl_model(_pipe, variant="baseline"):
     train_y = torch.tensor(y_tr_s, dtype=torch.float32).to(device)
     test_x = torch.tensor(_pipe["X_test_pca_ohe"], dtype=torch.float32).to(device)
 
-    latent_dim, hidden1, hidden2, dropout, lr_gp, epochs = 4, 64, 32, 0.1, 0.01, 100
-    lr_feat, wd = (0.005, 1e-4) if variant == "baseline" else (0.003, 1e-3)
+    p = PARAM["DKL"][variant]
+    latent_dim, lr_gp, epochs = p["latent_dim"], p["lr_gp"], 100
 
     torch.manual_seed(42)
     lik = gpytorch.likelihoods.GaussianLikelihood().to(device)
-    fe = FeatureExtractor(train_x.shape[1], latent_dim, hidden1, hidden2, dropout).to(device)
+    fe = FeatureExtractor(
+        train_x.shape[1], latent_dim, p["hidden1"], p["hidden2"], p["dropout"]
+    ).to(device)
     mdl = DKLGPModel(train_x, train_y, lik, fe, latent_dim).to(device)
     mdl.train()
     lik.train()
     opt = torch.optim.Adam(
         [
-            {"params": mdl.feature_extractor.parameters(), "lr": lr_feat, "weight_decay": wd},
+            {
+                "params": mdl.feature_extractor.parameters(),
+                "lr": p["lr_feat"],
+                "weight_decay": p["weight_decay"],
+            },
             {"params": mdl.covar_module.parameters(), "lr": lr_gp},
             {"params": mdl.mean_module.parameters(), "lr": lr_gp},
             {"params": mdl.likelihood.parameters(), "lr": lr_gp},
@@ -1000,25 +1041,24 @@ def train_tabm_model(_pipe, variant="baseline"):
     X_tr_cat, X_te_cat = _pipe["X_train_cat_ord"], _pipe["X_test_cat_ord"]
     ada_cat = X_tr_cat is not None
 
-    lr, k, n_blocks, epochs = 2e-3, 16, 2, 100
-    wd, bs, d_block = (3e-4, 64, 128) if variant == "baseline" else (1e-3, 128, 64)
+    p, epochs = PARAM["TabM"][variant], 100
 
     torch.manual_seed(42)
     tensors = [torch.tensor(_pipe["X_train_num_pca"], dtype=torch.float32)]
     if ada_cat:
         tensors.append(torch.tensor(X_tr_cat, dtype=torch.long))
     tensors.append(torch.tensor(y_tr_s, dtype=torch.float32))
-    loader = DataLoader(TensorDataset(*tensors), batch_size=bs, shuffle=True)
+    loader = DataLoader(TensorDataset(*tensors), batch_size=p["batch_size"], shuffle=True)
 
     model = TabM.make(
         n_num_features=_pipe["X_train_num_pca"].shape[1],
         cat_cardinalities=_pipe["cat_cardinalities"] or None,
         d_out=1,
-        k=k,
-        n_blocks=n_blocks,
-        d_block=d_block,
+        k=p["k"],
+        n_blocks=p["n_blocks"],
+        d_block=p["d_block"],
     ).to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=p["lr"], weight_decay=p["weight_decay"])
     for _ in range(epochs):
         model.train()
         for *bx, by in loader:
@@ -1034,13 +1074,13 @@ def train_tabm_model(_pipe, variant="baseline"):
     if ada_cat:
         te.append(torch.tensor(X_te_cat, dtype=torch.long, device=device))
     with torch.no_grad():
-        p = model(*te).squeeze(-1).mean(dim=1).cpu().numpy()
-    return model, y_scaler, y_scaler.inverse_transform(p.reshape(-1, 1)).ravel()
+        pred_s = model(*te).squeeze(-1).mean(dim=1).cpu().numpy()
+    return model, y_scaler, y_scaler.inverse_transform(pred_s.reshape(-1, 1)).ravel()
 
 
 @st.cache_resource
 def train_tabdpt_model(_pipe):
-    mdl = TabDPTRegressor()
+    mdl = TabDPTRegressor(device="cpu")  # sama seperti notebook
     mdl.fit(_pipe["X_train_pca_ohe"], _pipe["y_train"].to_numpy(dtype=np.float32))
     return mdl, np.asarray(mdl.predict(_pipe["X_test_pca_ohe"])).ravel()
 
@@ -1078,9 +1118,8 @@ def prepare_batch_input(in_df, pipe_res):
     return X_df, num.astype(np.float32), np.hstack([num, ohe]).astype(np.float32), X_ord
 
 
-def make_batch_predictor(model_name, pipe_res, lgbm_models, cepat=True):
-    """Kembalikan fungsi: DataFrame prediktor asli -> prediksi (Kg).
-    cepat=True dipakai SHAP (TabDPT 1 ensemble); cepat=False untuk simulasi."""
+def make_batch_predictor(model_name, pipe_res, lgbm_models):
+    """Kembalikan fungsi: DataFrame prediktor asli -> prediksi (Kg)."""
     if model_name in lgbm_models:
         mdl = lgbm_models[model_name][0]
         return lambda d: mdl.predict(prepare_batch_input(d, pipe_res)[0])
@@ -1112,37 +1151,34 @@ def make_batch_predictor(model_name, pipe_res, lgbm_models, cepat=True):
 
     mdl, _ = train_tabdpt_model(pipe_res)
 
-    def predict_tabdpt(d):
-        x = prepare_batch_input(d, pipe_res)[2]
-        if cepat:
-            try:
-                return np.asarray(mdl.predict(x, n_ensembles=1, seed=42)).ravel()
-            except TypeError:  # versi tabdpt lama
-                pass
-        return np.asarray(mdl.predict(x)).ravel()
-
-    return predict_tabdpt
+    return lambda d: np.asarray(mdl.predict(prepare_batch_input(d, pipe_res)[2])).ravel()
 
 
 # =============================================================================
-# BAGIAN 9. SHAP PADA PREDIKTOR ASLI (BUKAN KOMPONEN PCA)
+# BAGIAN 9. SHAP 2 TINGKAT (SAMA SEPERTI NOTEBOOK: PCA -> FITUR ASLI)
 # =============================================================================
-SHAP_SETTING = {  # (data uji dijelaskan, data latar, jumlah permutasi)
-    "LGBM": (100, 30, 2),
-    "DKL": (100, 30, 2),
-    "TabM": (100, 30, 2),
-    "TabDPT": (15, 8, 1),
+# 1. KernelExplainer dihitung pada input model (Hectares, komponen PCA, kategori)
+#    dengan 10 data latar k-means dan 30 data uji pertama.
+# 2. Tingkat 1: SHAP dijumlah per kelompok fitur.
+# 3. Tingkat 2: SHAP tiap PC dibagi ke fitur asli sesuai proporsi |loading|.
+N_LATAR = 10
+SHAP_SETTING = {  # (jumlah data uji, nsamples KernelExplainer)
+    "LGBM": (30, "auto"),
+    "DKL": (30, "auto"),
+    "TabM": (30, "auto"),
+    # Hanya dipakai jika SHAP TabDPT tidak ada di hasil_notebook.json. Angkanya
+    # diperkecil karena TabDPT di CPU sangat lambat; isi (30, "auto") = notebook.
+    "TabDPT": (10, 200),
 }
-GRUP_SKALA = "Skala lahan (luas + input pertanian)"
 GRUP_LABEL = {
-    "hectares": GRUP_SKALA,
-    "pca_agronomi": GRUP_SKALA,
-    "pca_air": "Hujan & irigasi",
-    "pca_suhu": "Suhu",
-    "pca_angin": "Kecepatan angin",
-    "pca_rh": "Kelembapan",
+    "hectares": "Hectares",
+    "pca_agronomi": "Agronomi (PCA)",
+    "pca_air": "Hujan & irigasi (PCA)",
+    "pca_suhu": "Suhu (PCA)",
+    "pca_angin": "Kecepatan angin (PCA)",
+    "pca_rh": "Kelembapan (PCA)",
 }
-GRUP_CUACA = ("Hujan & irigasi", "Suhu", "Kecepatan angin", "Kelembapan", "Arah angin")
+GRUP_SKALA = ("Hectares", "Agronomi (PCA)")  # keduanya sebanding dengan luas lahan
 COL_IMP, COL_HA = "Rata-rata |SHAP| (Kg)", "Setara per hektar (Kg/Ha)"
 
 
@@ -1151,50 +1187,109 @@ def get_feature_groups(pipe_res):
     for name, _, cols in pipe_res["pca_transformer_num"].transformers_:
         if name in GRUP_LABEL:
             groups.update({c: GRUP_LABEL[name] for c in cols})
-    for c in pipe_res["pca_cat_cols"]:
-        if c.startswith("Wind_Direction"):
-            groups[c] = "Arah angin"
-        else:
-            groups[c] = {"Soil_Types": "Jenis tanah", "Nursery": "Persemaian"}.get(c, c)
+    groups.update({c: c.replace("_", " ") for c in pipe_res["pca_cat_cols"]})
     return groups
+
+
+def siapkan_input_shap(model_name, pipe, lgbm_models):
+    """Matriks input tiap model + fungsi prediksinya (hasil dalam Kg)."""
+    num_names, cat_cols = pipe["pca_num_names"], pipe["pca_cat_cols"]
+    n_num = len(num_names)
+
+    if model_name.startswith("DKL") or model_name == "TabDPT":  # PCA + one-hot
+        ohe_names = pipe["ohe_pca"].get_feature_names_out(cat_cols).tolist() if cat_cols else []
+        X_tr, X_te, names = pipe["X_train_pca_ohe"], pipe["X_test_pca_ohe"], num_names + ohe_names
+        if model_name == "TabDPT":
+            mdl, _ = train_tabdpt_model(pipe)
+
+            def f(a):
+                return mdl.predict(np.asarray(a, dtype=np.float32), n_ensembles=1, seed=42)
+
+        else:
+            mdl, _, y_scaler, _ = train_dkl_model(pipe, varian(model_name))
+
+            def f(a):
+                hasil = []
+                with torch.no_grad(), gpytorch.settings.fast_pred_var():
+                    for x in torch.tensor(np.asarray(a, dtype=np.float32)).split(2048):
+                        hasil.append(mdl(x.to(device)).mean.cpu().numpy())
+                return y_scaler.inverse_transform(np.concatenate(hasil).reshape(-1, 1))
+
+    else:  # LGBM & TabM: PCA + kode kategori
+        names = num_names + cat_cols
+        if model_name.startswith("LGBM"):
+            mdl = lgbm_models[model_name][0]
+            dtr, dte = pipe["X_train_pca_df"], pipe["X_test_pca_df"]
+            kode_tr = np.column_stack([dtr[c].cat.codes for c in cat_cols])
+            kode_te = np.column_stack([dte[c].cat.codes for c in cat_cols])
+
+            def f(a):
+                d = pd.DataFrame(a[:, :n_num], columns=num_names)
+                for j, c in enumerate(cat_cols):
+                    d[c] = pd.Categorical.from_codes(
+                        a[:, n_num + j].astype(int), dtype=dtr[c].dtype
+                    )
+                return mdl.predict(d)
+
+        else:
+            mdl, y_scaler, _ = train_tabm_model(pipe, varian(model_name))
+            kode_tr, kode_te = pipe["X_train_cat_ord"], pipe["X_test_cat_ord"]
+
+            def f(a):
+                hasil = []
+                with torch.no_grad():
+                    for i in range(0, len(a), 8192):
+                        b = a[i : i + 8192]
+                        x_num = torch.tensor(b[:, :n_num], dtype=torch.float32, device=device)
+                        x_cat = torch.tensor(b[:, n_num:], dtype=torch.long, device=device)
+                        hasil.append(mdl(x_num, x_cat).squeeze(-1).mean(dim=1).cpu().numpy())
+                return y_scaler.inverse_transform(np.concatenate(hasil).reshape(-1, 1))
+
+        X_tr = np.hstack([pipe["X_train_num_pca"], kode_tr]).astype(np.float64)
+        X_te = np.hstack([pipe["X_test_num_pca"], kode_te]).astype(np.float64)
+    return X_tr, X_te, names, lambda a: np.asarray(f(np.asarray(a))).ravel()
+
+
+def urai_ke_fitur_asli(sv, names, pipe):
+    """Tingkat 2: kembalikan SHAP komponen PCA & one-hot ke fitur asli."""
+    asli = {"Hectares": sv[:, names.index("Hectares_scaled")].copy()}
+    for c in pipe["pca_cat_cols"]:
+        idx = [i for i, n in enumerate(names) if n == c or n.startswith(c + "_")]
+        asli[c] = sv[:, idx].sum(axis=1)
+    for name, pp, cols in pipe["pca_transformer_num"].transformers_:
+        if name not in GRUP_LABEL or name == "hectares":
+            continue
+        for c in cols:
+            asli[c] = np.zeros(len(sv))
+        for k, load in enumerate(np.abs(pp.named_steps["pca"].components_)):
+            pc = sv[:, names.index(f"{name}_PC{k + 1}")]
+            for c, w in zip(cols, load / load.sum()):
+                asli[c] += pc * w
+    return pd.DataFrame(asli)
 
 
 @st.cache_resource(show_spinner=False)
 def compute_shap_original(model_name, _pipe, _lgbm_models):
-    X_all = _pipe["X_all"]
-    cols = X_all.columns.tolist()
-    cat_maps = {c: X_all[c].cat.categories for c in _pipe["pca_cat_cols"]}
-    n_explain, n_bg, n_perm = SHAP_SETTING[model_name.split()[0]]
-    X_tr = X_all.loc[_pipe["y_train"].index]
-    X_te = X_all.loc[_pipe["y_test"].index]
-    X_bg = X_tr.sample(min(n_bg, len(X_tr)), random_state=42)
-    X_ex = X_te.sample(min(n_explain, len(X_te)), random_state=42)
+    X_te_asli = _pipe["X_all"].loc[_pipe["y_test"].index]
+    n_uji, nsamples = SHAP_SETTING[model_name.split()[0]]
+    simpan = HASIL.get("shap_tabdpt") if model_name == "TabDPT" else None
+    if simpan and simpan["feature_names"][: len(_pipe["pca_num_names"])] != _pipe["pca_num_names"]:
+        simpan = None  # file berasal dari data/pipeline yang berbeda
 
-    # SHAP butuh angka: kategori -> kode, lalu dikembalikan sebelum prediksi
-    def encode(d):
-        out = d.copy()
-        for c in cat_maps:
-            out[c] = out[c].cat.codes
-        return out.to_numpy(dtype=np.float64)
-
-    def decode(arr):
-        d = pd.DataFrame(arr, columns=cols)
-        for c, cats in cat_maps.items():
-            d[c] = np.asarray(cats, dtype=object)[d[c].astype(int)]
-        return d
-
-    predict = make_batch_predictor(model_name, _pipe, _lgbm_models)
-    explainer = shap.PermutationExplainer(
-        lambda arr: np.asarray(predict(decode(arr)), dtype=np.float64),
-        shap.maskers.Independent(encode(X_bg), max_samples=len(X_bg)),
-        seed=42,
-    )
-    exp = explainer(encode(X_ex), max_evals=n_perm * (2 * len(cols) + 1), silent=True)
+    if simpan:  # SHAP TabDPT resmi dari notebook
+        sv, names = np.asarray(simpan["values"], dtype=float), simpan["feature_names"]
+        base = float(simpan["base"])
+    else:
+        X_tr, X_te, names, f = siapkan_input_shap(model_name, _pipe, _lgbm_models)
+        np.random.seed(42)
+        explainer = shap.KernelExplainer(f, shap.kmeans(X_tr, N_LATAR))
+        sv = np.asarray(explainer.shap_values(X_te[:n_uji], nsamples=nsamples, silent=True))
+        base = float(np.ravel(explainer.expected_value)[0])
     return {
-        "shap": pd.DataFrame(exp.values, columns=cols),
-        "X": X_ex.reset_index(drop=True),
-        "base": float(np.ravel(exp.base_values)[0]),
-        "n_bg": len(X_bg),
+        "shap": urai_ke_fitur_asli(sv, names, _pipe),
+        "X": X_te_asli.iloc[: len(sv)].reset_index(drop=True),
+        "base": base,
+        "n_bg": N_LATAR,
     }
 
 
@@ -1244,7 +1339,7 @@ df_raw, df_clean, target_col = load_and_clean_data()
 pipe_res = build_shared_pca_pipeline(df_clean, target_col)
 lgbm_models = train_lgbm_models(pipe_res)
 
-# Angka hasil eksperimen notebook (ditulis manual; perbarui jika model berubah)
+# Angka hasil eksperimen notebook (diganti otomatis jika ada hasil_notebook.json)
 final_comparison = pd.DataFrame(
     [
         {"Model": "TabDPT", "RMSE": 1058.08, "MAE": 731.86, "R2": 0.9876},
@@ -1256,6 +1351,8 @@ final_comparison = pd.DataFrame(
         {"Model": "DKL Tuned", "RMSE": 1249.58, "MAE": 922.24, "R2": 0.9827},
     ]
 )
+if HASIL.get("final_comparison"):
+    final_comparison = pd.DataFrame(HASIL["final_comparison"])
 IDX_MODEL = ALL_MODEL_NAMES.index(C["model_awal"])
 
 
@@ -1407,9 +1504,11 @@ def halaman_shap():
     label_map = {clean_col_name(c): c for c in df_clean.columns}
     groups = get_feature_groups(pipe_res)
     feat, grp = summarize_shap(res, groups, label_map)
-    is_scale = feat["Kelompok"] == GRUP_SKALA
+    is_scale = feat["Kelompok"].isin(GRUP_SKALA)
     other = feat[~is_scale].reset_index(drop=True)
-    grp_other = grp.drop(GRUP_SKALA)
+    grp_other = grp.drop(list(GRUP_SKALA))
+    kolom_skala = feat.loc[is_scale, "kolom"]
+    kg_skala = res["shap"][kolom_skala].sum(axis=1).abs().mean()
 
     if C["s_shap_kpi"]:
         k = st.columns(3)
@@ -1441,7 +1540,7 @@ def halaman_shap():
 
     if C["s_shap_inter"]:
         st.subheader(T("shap_inter"))
-        tulis_interpretasi(nama, feat, other, grp, grp_other, groups, is_scale)
+        tulis_interpretasi(nama, feat, other, kg_skala, grp_other, groups, is_scale)
 
     if C["s_shap_telusur"]:
         st.subheader(T("shap_telusur"))
@@ -1476,23 +1575,26 @@ def halaman_shap():
         with st.expander(T("shap_tabel")):
             st.dataframe(feat.drop(columns="kolom").round(1), hide_index=True, **LEBAR)
     st.caption(
-        f"Metode: Permutation SHAP pada {len(res['X'])} data uji, {res['n_bg']} data latar dari "
-        f"data latih. Rata-rata prediksi (nilai dasar): {res['base']:,.0f} Kg."
+        f"Metode: Kernel SHAP pada {len(res['X'])} data uji, {res['n_bg']} data latar k-means dari "
+        f"data latih; SHAP komponen PCA dibagi ke fitur asli sesuai |loading|. Rata-rata prediksi (nilai dasar): {res['base']:,.0f} Kg."
     )
 
 
-def tulis_interpretasi(nama, feat, other, grp, grp_other, groups, is_scale):
+def tulis_interpretasi(nama, feat, other, kg_skala, grp_other, groups, is_scale):
     X_all = pipe_res["X_all"]
-    scale_cols = [c for c, g in groups.items() if g == GRUP_SKALA and c != "Hectares"]
+    scale_cols = [c for c, g in groups.items() if g in GRUP_SKALA and c != "Hectares"]
     scale_corr = X_all[scale_cols].corrwith(X_all["Hectares"]).abs().min()
-    n_env = len(X_all[[c for c, g in groups.items() if g in GRUP_CUACA]].drop_duplicates())
+    env_cols = [
+        c for c, g in groups.items() if g not in GRUP_SKALA and c not in ("Soil_Types", "Nursery")
+    ]
+    n_env = len(X_all[env_cols].drop_duplicates())
     mae = final_comparison.set_index("Model").loc[nama, "MAE"]
-    kg_skala, kg_lain, nama_lain = grp[GRUP_SKALA], grp_other.iloc[0], grp_other.index[0]
+    kg_lain, nama_lain = grp_other.iloc[0], grp_other.index[0]
 
-    if grp.index[0] == GRUP_SKALA:
+    if kg_skala >= kg_lain:
         rasio = f"{kg_skala / kg_lain:,.1f} kali" if kg_lain > 0 else "jauh di atas"
         pembuka = (
-            f"**Skala lahan adalah penentu utama prediksi {nama}.** Kelompok ini menggeser "
+            f"**Skala lahan adalah penentu utama prediksi {nama}.** Hectares + Agronomi menggeser "
             f"prediksi rata-rata ±{kg_skala:,.0f} Kg, {rasio} kelompok berikutnya ({nama_lain}, "
             f"±{kg_lain:,.0f} Kg). Wajar, karena targetnya total panen (Kg)."
         )
@@ -1560,7 +1662,7 @@ def halaman_simulasi():
     st.markdown(f"**{T('sim_3')}**")
     if st.button(T("sim_tombol"), type="primary", key="btn_sim"):
         with st.spinner(f"Menghitung prediksi dengan {nama}..."):
-            f = make_batch_predictor(nama, pipe_res, lgbm_models, cepat=False)
+            f = make_batch_predictor(nama, pipe_res, lgbm_models)
             y_hat = float(f(pd.DataFrame([masukan]))[0])
         st.success(f"### {T('sim_hasil', model=nama)}: **{y_hat:,.2f} Kg**")
 
