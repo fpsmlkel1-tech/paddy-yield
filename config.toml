@@ -1,0 +1,8 @@
+# Letakkan di: .streamlit/config.toml (satu folder dengan app.py)
+# Menjaga tabel & input tetap terang walau perangkat memakai mode gelap.
+[theme]
+base = "light"
+primaryColor = "#1B8354"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F7F5"
+textColor = "#22332D"
