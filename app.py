@@ -189,7 +189,7 @@ SPEC_GRUP = {
         "n_rows": ("angka", "Baris pratinjau data", 15, (5, 200, 5)),
         "n_top": ("angka", "Jumlah prediktor teratas (SHAP)", 12, (3, 40, 1)),
         "n_cols": ("angka", "Jumlah kolom form simulasi", 3, (1, 5, 1)),
-        "model_awal": ("pilih", "Model yang terpilih pertama", "LGBM Tuned", ALL_MODEL_NAMES),
+        "model_awal": ("pilih", "Model yang terpilih pertama", "TabDPT", ALL_MODEL_NAMES),
     },
     "CSS Tambahan": {
         "css": ("area", "CSS bebas (untuk hal yang belum ada pengaturannya)", "", None),
