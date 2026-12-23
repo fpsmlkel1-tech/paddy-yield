@@ -170,6 +170,7 @@ SPEC_GRUP = {
         "side_info_show": ("saklar", "Tampilkan info dataset", True, None),
     },
     "Kartu & Tombol": {
+        "panel": ("pilih", "Warna kartu & grafik", "Gelap", ["Gelap", "Terang"]),
         "kpi_size": ("angka", "Ukuran angka KPI (px)", 38, (14, 60, 1)),
         "kpi_line": ("angka", "Tebal garis kiri KPI (px)", 0, (0, 15, 1)),
         "kpi_align": ("pilih", "Posisi isi KPI", "Tengah", ["Kiri", "Tengah"]),
@@ -427,8 +428,25 @@ def T(key, **isi):
     return teks
 
 
+def GW(kunci):
+    """Warna grafik. Pada panel gelap, warna tema dicerahkan agar kontras."""
+    if C["panel"] == "Terang":
+        return C[kunci]
+    d = C["c_dark"]
+    if kunci in ("c_card", "c_bg"):
+        return d
+    if kunci == "c_dark":  # penekanan: judul, garis prediksi, nilai fitur tinggi
+        return "#FFFFFF"
+    if kunci in ("c_text", "c_border"):
+        return campur(d, "#FFFFFF", 0.88 if kunci == "c_text" else 0.17)
+    if kunci == "c_low":
+        return campur(C["c_primary"], "#FFFFFF", 0.12)
+    cerah = {"c_primary": 0.36, "c_second": 0.12, "c_accent": 0.08, "c_neutral": 0.40, "c_negative": 0.25}
+    return campur(C[kunci], "#FFFFFF", cerah[kunci])
+
+
 def warna(key):
-    return C[PERAN_WARNA[C[key]]]
+    return GW(PERAN_WARNA[C[key]])
 
 
 def campur(a, b, t):
@@ -988,6 +1006,44 @@ def buat_css():
     }
     div[data-testid="stDataFrame"] { border: 1px solid var(--border); box-shadow: var(--shadow); }
     """
+    aturan += """
+    /* Kartu yang sebaris dibuat sama tinggi */
+    [data-testid="stColumn"]:has(> [data-testid="stVerticalBlock"] > * > [class*="st-key-kartu_"]:only-child)
+        > [data-testid="stVerticalBlock"],
+    [data-testid="stColumn"] > [data-testid="stVerticalBlock"]
+        > :only-child:has(> [class*="st-key-kartu_"]),
+    [data-testid="stColumn"] > [data-testid="stVerticalBlock"]
+        > :only-child > [class*="st-key-kartu_"] { height: 100%; flex-grow: 1; }
+    """
+    if C["panel"] == "Gelap":
+        semua = '[class*="st-key-kartu_"]'
+        aturan = aturan.replace(":is(.st-key-kartu_form, .st-key-kartu_filter)", semua)
+        aturan = aturan.replace(
+            ".st-key-kartu_form, .st-key-kartu_filter {",
+            '[class*="st-key-kartu_"], .stApp div[data-testid="stPlotlyChart"], .stApp div[data-testid="stMetric"],'
+            '[class*="st-key-kotak_"] [data-testid="stAlertContainer"] {',
+        )
+        aturan += """
+        .stApp [class*="st-key-kartu_"] :is(li, strong, .nama-var) { color: #FFFFFF; }
+        .stApp [class*="st-key-kartu_"] li::marker { color: var(--neon); }
+        [class*="st-key-kartu_"] .chip {
+            background: color-mix(in srgb, var(--second) 28%, transparent); color: #FFFFFF;
+            border: 1px solid var(--tepi);
+        }
+        [class*="st-key-kartu_"] .tabel { margin: 4px 0 0; box-shadow: none; border-radius: 12px; }
+        [class*="st-key-kartu_"] div.stDownloadButton button {
+            background: color-mix(in srgb, var(--second) 30%, transparent); border-color: var(--neon);
+        }
+        .stApp [data-testid="stMetric"] :is([data-testid="stMetricLabel"], [data-testid="stMetricValue"]),
+        .stApp [data-testid="stMetric"] p { color: #FFFFFF !important; }
+        .stApp [class*="st-key-kotak_"] [data-testid="stAlertContainer"] {
+            background:
+                radial-gradient(circle at 94% 0%, color-mix(in srgb, var(--primary) 50%, transparent), transparent 46%),
+                var(--dark);
+        }
+        .stApp .st-key-kotak_batas [data-testid="stAlertContainer"] { border-top-color: var(--accent); }
+        .stApp [class*="st-key-kotak_"] [data-testid="stAlertContainer"] * { color: #FFFFFF; }
+        """
     if C["nav"] == "Atas":  # menu atas menggantikan sidebar dan bilah bawaan Streamlit
         aturan += """
         section[data-testid="stSidebar"], header[data-testid="stHeader"] { display: none; }
@@ -1007,10 +1063,10 @@ def tampil(fig, wadah=st, key=None, tinggi=450):
     font = FONT[C["font"]] or "Source Sans Pro"
     fig.update_layout(
         height=int((fig.layout.height or tinggi) * C["g_scale"] / 100),
-        paper_bgcolor=C["c_card"],
-        plot_bgcolor=C["c_card"],
-        font=dict(family=f"{font}, sans-serif", size=C["g_font"], color=C["c_text"]),
-        title_font=dict(size=C["g_title"], color=C["c_dark"]),
+        paper_bgcolor="rgba(0,0,0,0)",  # latar diambil dari kartu (CSS)
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family=f"{font}, sans-serif", size=C["g_font"], color=GW("c_text")),
+        title_font=dict(size=C["g_title"], color=GW("c_dark")),
         title_x=0,
         title_pad_l=20,
         title_xanchor="left",
@@ -1019,7 +1075,7 @@ def tampil(fig, wadah=st, key=None, tinggi=450):
         margin=dict(t=60, l=20, b=65, r=fig.layout.margin.r or 20),
     )
     fig.update_layout(
-        hoverlabel=dict(bgcolor=C["c_dark"], bordercolor=C["c_dark"], font=dict(color="#FFFFFF")),
+        hoverlabel=dict(bgcolor=C["c_primary"], bordercolor="#FFFFFF", font=dict(color=teks_di_atas(C["c_primary"]))),
         separators=".,",
     )
     try:  # sudut batang membulat (perlu plotly >= 5.19)
@@ -1028,16 +1084,16 @@ def tampil(fig, wadah=st, key=None, tinggi=450):
         pass
     if not C["g_legend"]:
         fig.update_layout(showlegend=False)
-    fig.update_xaxes(showgrid=C["g_grid"], gridcolor=C["c_border"], zeroline=False, automargin=True)
+    fig.update_xaxes(showgrid=C["g_grid"], gridcolor=GW("c_border"), zeroline=False, automargin=True)
     mendatar = any(t.type == "bar" and t.orientation == "h" for t in fig.data)
-    fig.update_yaxes(showgrid=C["g_grid"] and not mendatar, gridcolor=C["c_border"], zeroline=False, automargin=True)
+    fig.update_yaxes(showgrid=C["g_grid"] and not mendatar, gridcolor=GW("c_border"), zeroline=False, automargin=True)
     wadah.plotly_chart(fig, theme=None, key=key, config={"displaylogo": False}, **LEBAR)
 
 
 def plot_importance(names, values, title, color, fmt=",.0f", satuan="Rata-rata |SHAP| (Kg)", sorot=False):
     names, values = list(names)[::-1], list(values)[::-1]
     if sorot:  # hanya batang teratas (terbaik) berwarna penuh
-        color = [campur(C["c_card"], color, 0.38)] * (len(names) - 1) + [color]
+        color = [campur(GW("c_card"), color, 0.38)] * (len(names) - 1) + [color]
     fig = go.Figure(
         go.Bar(
             x=values,
@@ -1065,14 +1121,14 @@ def plot_beeswarm(res, feat, title):
         x_raw, s = res["X"][row["kolom"]], res["shap"][row["kolom"]]
         y = i + rng.uniform(-0.28, 0.28, len(s))
         if isinstance(x_raw.dtype, pd.CategoricalDtype):
-            marker = dict(size=C["g_point"], color=C["c_neutral"], opacity=op)
+            marker = dict(size=C["g_point"], color=GW("c_neutral"), opacity=op)
         else:
             span = x_raw.max() - x_raw.min()
             marker = dict(
                 size=C["g_point"],
                 opacity=op,
                 color=(x_raw - x_raw.min()) / (span if span > 0 else 1),
-                colorscale=[[0, C["c_low"]], [1, C["c_dark"]]],
+                colorscale=[[0, GW("c_low")], [1, GW("c_dark")]],
                 cmin=0,
                 cmax=1,
                 showscale=False,
@@ -1089,9 +1145,9 @@ def plot_beeswarm(res, feat, title):
             )
         )
     for nm, col in [
-        ("Nilai rendah", C["c_low"]),
-        ("Nilai tinggi", C["c_dark"]),
-        ("Kategorikal", C["c_neutral"]),
+        ("Nilai rendah", GW("c_low")),
+        ("Nilai tinggi", GW("c_dark")),
+        ("Kategorikal", GW("c_neutral")),
     ]:
         fig.add_trace(
             go.Scatter(x=[None], y=[None], mode="markers", name=nm, marker=dict(size=9, color=col))
@@ -1951,10 +2007,18 @@ def halaman_kamus():
                     st.markdown("Total hasil panen padi." if col == target_col else arti_variabel(col))
                     if kategorik:
                         hitung = df_clean[col].value_counts()
-                        baris = "\n".join(
-                            f"| {k} | {n:,} | {n / len(df_clean):.1%} |" for k, n in hitung.items() if n
+                        hitung = hitung[hitung > 0]
+                        tabel(
+                            pd.DataFrame(
+                                {
+                                    "Kategori": hitung.index.astype(str),
+                                    "Jumlah": hitung.values,
+                                    "% data": hitung.values / len(df_clean),
+                                }
+                            ),
+                            batang=["% data"],
+                            fmt={"Jumlah": ",", "% data": ".1%"},
                         )
-                        st.markdown(f"| Kategori | Jumlah data | % data |\n|---|---|---|\n{baris}")
                     else:
                         v = df_clean[col]
                         st.caption(
@@ -2006,15 +2070,16 @@ def halaman_dashboard():
                     hole=0.55,
                     sort=False,
                     texttemplate="%{value:,}<br>%{percent}",
+                    textfont=dict(color=C["c_dark"] if C["panel"] == "Gelap" else "#FFFFFF", size=C["g_font"] + 1),
                     marker=dict(
-                        colors=[C[w] for w in ("c_primary", "c_accent", "c_second", "c_neutral", "c_dark")],
-                        line=dict(color=C["c_card"], width=3),
+                        colors=[GW(w) for w in ("c_primary", "c_accent", "c_second", "c_neutral", "c_dark")],
+                        line=dict(color=GW("c_card"), width=3),
                     ),
                 )
             )
             fig.update_layout(title=judul, legend=dict(orientation="h", y=-0.05, x=0.5, xanchor="center"))
         else:
-            fig = plot_importance(hitung.index.astype(str), hitung.values, judul, C["c_primary"], ",.0f", "Jumlah data")
+            fig = plot_importance(hitung.index.astype(str), hitung.values, judul, GW("c_primary"), ",.0f", "Jumlah data")
             fig.update_layout(height=450)
         tampil(fig, kiri, key="dash_komposisi")
 
@@ -2027,9 +2092,9 @@ def halaman_dashboard():
             color_discrete_sequence=[warna("w_hist")],
         )
         rata = data[v_num].mean()
-        fig.update_traces(marker_line=dict(color=C["c_card"], width=1), selector=dict(type="histogram"))
+        fig.update_traces(marker_line=dict(color=GW("c_card"), width=1), selector=dict(type="histogram"))
         fig.add_vline(
-            x=rata, line_color=C["c_accent"], line_width=2, row=1, col=1,
+            x=rata, line_color=GW("c_accent"), line_width=2, row=1, col=1,
             annotation_text=f"Rata-rata {rata:,.1f}", annotation_position="top right",
         )
         fig.update_yaxes(title_text="Jumlah data", row=1, col=1)
@@ -2047,7 +2112,7 @@ def halaman_dashboard():
             title=T("g_box", target=v_num, fitur=v_cat),
             # kategori dengan median tertinggi disorot warna aksen
             color_discrete_map={
-                k: C["c_accent"] if k == median.idxmax() else C["c_primary"] for k in median.index
+                k: GW("c_accent") if k == median.idxmax() else GW("c_primary") for k in median.index
             },
         )
         fig.update_layout(showlegend=False)
@@ -2088,7 +2153,7 @@ def halaman_eda():
             orientation="h",
             color=corr.values,
             range_color=(-1, 1),
-            color_continuous_scale=[C["c_negative"], C["c_border"], C["c_primary"]],
+            color_continuous_scale=[GW("c_negative"), GW("c_border"), GW("c_primary")],
             labels={"x": "Korelasi Pearson", "y": "Fitur", "color": "r"},
             title=T("g_corr", target=target_col),
         )
@@ -2151,8 +2216,9 @@ def halaman_model():
     if not C["s_diag"]:
         return
     st.subheader(T("diag"))
-    nama = st.selectbox(T("diag_pilih"), ALL_MODEL_NAMES, index=IDX_MODEL, key="diag_mdl")
-    st.caption(T("diag_ket"))
+    with wadah_bernama("kartu_pilih_diag"):
+        nama = st.selectbox(T("diag_pilih"), ALL_MODEL_NAMES, index=IDX_MODEL, key="diag_mdl")
+        st.caption(T("diag_ket"))
     if not st.button(T("diag_tombol", model=nama), key="btn_diag"):
         return
 
@@ -2195,7 +2261,7 @@ def halaman_model():
         title=T("g_resid", model=nama),
         color_discrete_sequence=[warna("w_resid")],
     )
-    fig.update_traces(marker_line=dict(color=C["c_card"], width=1))
+    fig.update_traces(marker_line=dict(color=GW("c_card"), width=1))
     fig.update_yaxes(title_text="Jumlah data")
     tampil(fig, kanan, key="diag_resid")
 
@@ -2206,7 +2272,8 @@ def halaman_model():
 def halaman_shap():
     st.subheader(T("shap"))
     st.markdown(T("shap_intro"))
-    nama = st.selectbox(T("shap_pilih"), ALL_MODEL_NAMES, index=IDX_MODEL, key="shap_mdl")
+    with wadah_bernama("kartu_pilih_shap"):
+        nama = st.selectbox(T("shap_pilih"), ALL_MODEL_NAMES, index=IDX_MODEL, key="shap_mdl")
 
     siap = st.session_state.setdefault("shap_ready", set())
     sudah_ada_json = bool(HASIL.get("shap_all", {}).get(nama)) or (
@@ -2269,7 +2336,8 @@ def halaman_shap():
         st.subheader(T("shap_telusur"))
         opsi = feat.loc[feat[COL_IMP] > 1e-6, "Fitur"].tolist()
         awal = opsi.index(other.loc[0, "Fitur"]) if other.loc[0, "Fitur"] in opsi else 0
-        pilih = st.selectbox(T("shap_telusur_pilih"), opsi, index=awal, key=f"shap_dep_{nama}")
+        with wadah_bernama("kartu_pilih_fitur"):
+            pilih = st.selectbox(T("shap_telusur_pilih"), opsi, index=awal, key=f"shap_dep_{nama}")
         row = feat[feat["Fitur"] == pilih].iloc[0]
         x = res["X"][row["kolom"]]
         d = pd.DataFrame({"nilai": x.astype(str), "SHAP": res["shap"][row["kolom"]]})
@@ -2412,11 +2480,11 @@ def tampil_hasil_simulasi(nama, y_hat, hektar):
         nbins=C["g_bins"],
         labels={"x": target_col},
         title=T("g_posisi"),
-        color_discrete_sequence=[campur(C["c_card"], warna("w_hist"), 0.45)],
+        color_discrete_sequence=[campur(GW("c_card"), warna("w_hist"), 0.45)],
     )
-    fig.update_traces(marker_line=dict(color=C["c_card"], width=1))
+    fig.update_traces(marker_line=dict(color=GW("c_card"), width=1))
     fig.add_vline(
-        x=y_hat, line_color=C["c_dark"], line_width=3,
+        x=y_hat, line_color=GW("c_dark"), line_width=3,
         annotation_text=f"Prediksi {y_hat:,.0f} Kg",
         annotation_position="top left" if y_hat > panen.median() else "top right",
     )
@@ -2553,7 +2621,7 @@ def halaman_kustomisasi():
         title=T("g_hist", target=target_col),
         color_discrete_sequence=[warna("w_hist")],
     )
-    fig.update_traces(marker_line=dict(color=C["c_card"], width=1))
+    fig.update_traces(marker_line=dict(color=GW("c_card"), width=1))
     fig.update_yaxes(title_text="Jumlah data")
     tampil(fig, kanan, key="demo_hist", tinggi=360)
 
