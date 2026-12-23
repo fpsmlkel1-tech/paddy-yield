@@ -7,6 +7,9 @@
 #   2. Dari kode: ubah nilai bawaan di BAGIAN 1 (TEMA, SPEC, TEKS, SEKSI).
 # Agar permanen: unduh tampilan.json dari web, letakkan di folder yang sama
 # dengan app.py. File itu dibaca otomatis saat aplikasi dibuka.
+#
+# Agar hasil 100% sama dengan notebook & instan:
+#   Letakkan hasil_notebook.json di folder yang sama dengan app.py.
 # =============================================================================
 import html
 import json
@@ -47,7 +50,7 @@ TAMPILKAN_HALAMAN_KUSTOMISASI = True
 
 SHEET_ID = "1iju2bPCwPx1i2EOz57ac4IAxV4bcipCBwE4nN7nGpk0"
 FILE_TAMPILAN = Path(__file__).with_name("tampilan.json")
-# Hasil resmi dari notebook (opsional): parameter terbaik, tabel evaluasi, SHAP TabDPT
+# Hasil resmi dari notebook: parameter terbaik, tabel evaluasi, predictions, shap_all
 FILE_HASIL = Path(__file__).with_name("hasil_notebook.json")
 
 ALL_MODEL_NAMES = [
@@ -104,7 +107,6 @@ _PERAN = list(PERAN_WARNA)
 _w = dict(zip(KUNCI_WARNA, TEMA[TEMA_AWAL]))
 
 # ---- 1b. Semua pengaturan: kunci -> (jenis, label, nilai bawaan, opsi) -------
-# jenis: warna | angka (min, maks, langkah) | pilih (daftar) | saklar | teks | area
 SPEC_GRUP = {
     "Warna": {
         "c_primary": ("warna", "Warna utama", _w["c_primary"], None),
@@ -232,8 +234,8 @@ TEKS = {
         "loading": "🌿 Grouped PCA — Loadings PC_Agronomi",
         "diag": "🔍 Diagnostik Prediksi pada Data Uji",
         "diag_pilih": "Pilih Model Diagnostik:",
-        "diag_ket": "LightGBM langsung tersedia. DKL, TabM, dan TabDPT dijalankan saat tombol "
-        "ditekan, lalu disimpan di cache.",
+        "diag_ket": "Jika hasil_notebook.json tersedia, prediksi diambil langsung dari notebook. "
+        "Jika tidak, LightGBM langsung tersedia sementara DKL, TabM, dan TabDPT dijalankan saat tombol ditekan.",
         "diag_tombol": "📈 Tampilkan Diagnostik: {model}",
         "g_scatter": "Aktual vs Prediksi — {model}",
         "g_resid": "Distribusi Residual — {model}",
@@ -244,8 +246,8 @@ TEKS = {
         "prediksi panen dibanding rata-rata prediksi. SHAP komponen PCA dikembalikan ke "
         "**prediktor asli** sesuai bobot loading.",
         "shap_pilih": "Pilih model yang dijelaskan:",
-        "shap_ket": "SHAP untuk DKL, TabM, dan TabDPT butuh waktu lebih lama karena model dilatih "
-        "dulu. TabDPT paling lama dan memakai sampel lebih kecil.",
+        "shap_ket": "SHAP untuk DKL, TabM, dan TabDPT butuh waktu lebih lama jika hasil_notebook.json "
+        "tidak tersedia karena model dilatih dulu.",
         "shap_tombol": "🧠 Hitung SHAP: {model}",
         "shap_kpi1": "🥇 Kelompok terpenting",
         "shap_kpi2": "🥈 Kelompok berikutnya",
@@ -305,7 +307,6 @@ SEKSI = {
     },
 }
 
-# Gabungkan semuanya menjadi satu daftar pengaturan
 SPEC = {k: v for grup in SPEC_GRUP.values() for k, v in grup.items()}
 for _grup in TEKS.values():
     for _k, _v in _grup.items():
@@ -319,7 +320,6 @@ for _grup in SEKSI.values():
 # BAGIAN 2. MESIN PENGATURAN (BACA, SIMPAN, TERAPKAN)
 # =============================================================================
 def nilai_valid(key, val):
-    """Nilai dari file JSON dicek dulu; yang tidak cocok diganti nilai bawaan."""
     jenis, _, bawaan, opsi = SPEC[key]
     if jenis == "warna":
         ok = isinstance(val, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", val)
@@ -348,11 +348,10 @@ def baca_file_tampilan():
 
 if "cfg" not in st.session_state:
     st.session_state["cfg"] = susun_pengaturan(baca_file_tampilan())
-C = st.session_state["cfg"]  # C["kunci"] = nilai pengaturan yang sedang aktif
+C = st.session_state["cfg"]
 
 
 def T(key, **isi):
-    """Ambil teks yang bisa dikustomisasi dan isi {model}, {target}, {fitur}."""
     teks = C["t_" + key]
     for k, v in isi.items():
         teks = teks.replace("{" + k + "}", str(v))
@@ -365,7 +364,7 @@ def warna(key):
 
 def terapkan(baru):
     C.update(baru)
-    for k in baru:  # samakan juga isi widget di halaman kustomisasi
+    for k in baru:
         st.session_state["ui_" + k] = baru[k]
 
 
@@ -374,7 +373,6 @@ def _sinkron(key):
 
 
 def kontrol(key):
-    """Buat satu widget pengaturan sesuai jenisnya di SPEC."""
     jenis, label, _, opsi = SPEC[key]
     ui = "ui_" + key
     st.session_state.setdefault(ui, C[key])
@@ -403,7 +401,6 @@ torch.manual_seed(42)
 np.random.seed(42)
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-# Nama parameter lebar berubah di Streamlit baru
 _versi = tuple(int(x) for x in st.__version__.split(".")[:2])
 LEBAR = {"width": "stretch"} if _versi >= (1, 50) else {"use_container_width": True}
 
@@ -466,7 +463,6 @@ def buat_css():
     """
 
     aturan = """
-    /* Halaman & teks */
     .stApp { background-color: var(--bg); color: var(--text); }
     .stApp [data-testid="stMarkdownContainer"] p,
     .stApp [data-testid="stMarkdownContainer"] li { font-size: var(--font-size); }
@@ -477,7 +473,6 @@ def buat_css():
         background-color: var(--bg); border-bottom: 1px solid var(--border);
     }
 
-    /* Sidebar */
     section[data-testid="stSidebar"] {
         background-color: var(--sidebar);
         border-right: var(--side-line) solid var(--accent);
@@ -491,7 +486,6 @@ def buat_css():
     }
     section[data-testid="stSidebar"] img { border-radius: var(--radius); }
 
-    /* Tombol buka/tutup sidebar (beberapa versi Streamlit) */
     button[data-testid="stSidebarCollapseButton"],
     [data-testid="stSidebarCollapseButton"] button,
     [data-testid="collapsedControl"] button,
@@ -506,7 +500,6 @@ def buat_css():
     [data-testid="stSidebarCollapsedControl"] span,
     [data-testid="stExpandSidebarButton"] span { color: var(--head-text) !important; }
 
-    /* Header judul */
     .paddy-header {
         background: var(--head-bg); padding: var(--head-pad);
         border-radius: var(--radius); border-left: var(--head-line) solid var(--accent);
@@ -523,7 +516,6 @@ def buat_css():
         font-size: var(--head-sub); margin-top: 4px; color: var(--head-text); opacity: .9;
     }
 
-    /* Kartu KPI */
     div[data-testid="stMetric"] {
         background-color: var(--card); border: 1px solid var(--border);
         border-left: var(--kpi-line) solid var(--primary); padding: 14px 16px;
@@ -537,7 +529,6 @@ def buat_css():
     }
     .stApp [data-testid="stMetricValue"] p { font-size: var(--kpi-size); line-height: 1.3; }
 
-    /* Tombol */
     div.stButton button, div.stDownloadButton button {
         border-radius: var(--radius); width: var(--btn-width);
         border: 1px solid var(--primary); background: var(--card);
@@ -553,7 +544,6 @@ def buat_css():
         border-color: var(--accent); filter: brightness(.94);
     }
 
-    /* Radio, tab, saklar, dan slider mengikuti warna utama */
     [data-testid="stRadio"] label[data-selected="true"] > div > div:first-child,
     [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) > div:first-child,
     [data-testid="stCheckbox"] label[data-selected="true"] > div:not([data-testid]),
@@ -571,14 +561,12 @@ def buat_css():
     [data-testid="stSlider"] [role="slider"] { background-color: var(--primary) !important; }
     [data-testid="stSliderThumbValue"] p { color: var(--primary) !important; }
 
-    /* Kotak info di sidebar */
     section[data-testid="stSidebar"] [data-testid="stAlertContainer"] {
         background-color: var(--card); border: 1px solid var(--border);
         border-radius: var(--radius); color: var(--text);
     }
     section[data-testid="stSidebar"] [data-testid="stAlertContainer"] * { color: var(--text); }
 
-    /* Input, grafik, dan tabel */
     div[data-baseweb="select"] > div, div[data-baseweb="input"], div[data-baseweb="base-input"],
     div[data-baseweb="textarea"], [data-testid="stSelectbox"] div[role="group"],
     .stApp input[type="text"], .stApp input[type="number"], .stApp textarea { background-color: var(--card) !important; }
@@ -587,7 +575,6 @@ def buat_css():
         border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border);
     }
     """
-    # "<" dibuang supaya CSS tambahan tidak bisa menutup tag <style>
     return impor + variabel + aturan + aturan_font + C["css"].replace("<", "")
 
 
@@ -598,7 +585,6 @@ st.markdown(f"<style>{buat_css()}</style>", unsafe_allow_html=True)
 # BAGIAN 4. ALAT BANTU GRAFIK
 # =============================================================================
 def tampil(fig, wadah=st, key=None, tinggi=450):
-    """Terapkan gaya yang sama ke semua grafik lalu tampilkan."""
     font = FONT[C["font"]] or "Source Sans Pro"
     fig.update_layout(
         height=int((fig.layout.height or tinggi) * C["g_scale"] / 100),
@@ -640,7 +626,6 @@ def plot_importance(names, values, title, color, fmt=",.0f", satuan="Rata-rata |
 
 
 def plot_beeswarm(res, feat, title):
-    """Satu titik = satu data uji; warna = nilai fitur (rendah -> tinggi)."""
     rng = np.random.default_rng(42)
     fig = go.Figure()
     order = feat.iloc[::-1].reset_index(drop=True)
@@ -720,7 +705,6 @@ def load_and_clean_data():
         else:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
 
-    # Target tetap total hasil panen (Hectares dipertahankan)
     target_col = "Paddy yield(in Kg)"
     df_clean = df.drop(columns=["Agriblock", "Variety", "Trash(in bundles)"], errors="ignore")
     constant_cols = [c for c in df_clean.columns if df_clean[c].nunique(dropna=False) <= 1]
@@ -829,7 +813,6 @@ def build_shared_pca_pipeline(df_clean, target_col):
         ],
         remainder="drop",
     )
-    # fit HANYA pada data latih
     X_train_num_pca = pca_transformer_num.fit_transform(X_train)
     X_test_num_pca = pca_transformer_num.transform(X_test)
 
@@ -849,7 +832,6 @@ def build_shared_pca_pipeline(df_clean, target_col):
             axis=1,
         )
 
-    # One-hot (DKL & TabDPT)
     ohe_pca = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
     if pca_cat_cols:
         tr_ohe = ohe_pca.fit_transform(X_train[pca_cat_cols])
@@ -857,7 +839,6 @@ def build_shared_pca_pipeline(df_clean, target_col):
     else:
         tr_ohe, te_ohe = np.empty((len(X_train), 0)), np.empty((len(X_test), 0))
 
-    # Ordinal (TabM)
     cat_encoder_tabm, tr_ord, te_ord, cat_cardinalities = None, None, None, []
     if pca_cat_cols:
         cat_encoder_tabm = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
@@ -927,7 +908,7 @@ class DKLGPModel(gpytorch.models.ExactGP):
 
 
 # =============================================================================
-# BAGIAN 8. TRAINING 4 MODEL (7 SKENARIO)
+# BAGIAN 8. TRAINING 4 MODEL (7 SKENARIO) & LOAD HASIL NOTEBOOK
 # =============================================================================
 def baca_hasil_notebook():
     try:
@@ -939,9 +920,6 @@ def baca_hasil_notebook():
 
 HASIL = baca_hasil_notebook()
 
-# Parameter baseline = nilai bawaan fungsi di notebook.
-# Parameter tuned = hasil RandomizedSearchCV / Optuna di notebook. Jika ada
-# hasil_notebook.json, nilai "tuned" di bawah diganti dengan isi file itu.
 PARAM = {
     "LGBM": {
         "tuned": dict(
@@ -1080,7 +1058,7 @@ def train_tabm_model(_pipe, variant="baseline"):
 
 @st.cache_resource
 def train_tabdpt_model(_pipe):
-    mdl = TabDPTRegressor(device="cpu")  # sama seperti notebook
+    mdl = TabDPTRegressor(device="cpu")
     mdl.fit(_pipe["X_train_pca_ohe"], _pipe["y_train"].to_numpy(dtype=np.float32))
     return mdl, np.asarray(mdl.predict(_pipe["X_test_pca_ohe"])).ravel()
 
@@ -1090,7 +1068,9 @@ def varian(model_name):
 
 
 def prediksi_uji(model_name, pipe_res, lgbm_models):
-    """Prediksi data uji untuk model mana pun."""
+    """Ambil prediksi data uji langsung dari hasil_notebook.json jika ada."""
+    if HASIL.get("predictions") and model_name in HASIL["predictions"]:
+        return np.asarray(HASIL["predictions"][model_name], dtype=float)
     if model_name in lgbm_models:
         return lgbm_models[model_name][1]
     if model_name.startswith("DKL"):
@@ -1101,7 +1081,6 @@ def prediksi_uji(model_name, pipe_res, lgbm_models):
 
 
 def prepare_batch_input(in_df, pipe_res):
-    """Ubah prediktor ASLI menjadi input siap pakai untuk tiap model."""
     in_df = in_df.reset_index(drop=True)
     cat_cols = pipe_res["pca_cat_cols"]
     num = pipe_res["pca_transformer_num"].transform(in_df)
@@ -1119,7 +1098,6 @@ def prepare_batch_input(in_df, pipe_res):
 
 
 def make_batch_predictor(model_name, pipe_res, lgbm_models):
-    """Kembalikan fungsi: DataFrame prediktor asli -> prediksi (Kg)."""
     if model_name in lgbm_models:
         mdl = lgbm_models[model_name][0]
         return lambda d: mdl.predict(prepare_batch_input(d, pipe_res)[0])
@@ -1150,25 +1128,18 @@ def make_batch_predictor(model_name, pipe_res, lgbm_models):
         return predict_tabm
 
     mdl, _ = train_tabdpt_model(pipe_res)
-
     return lambda d: np.asarray(mdl.predict(prepare_batch_input(d, pipe_res)[2])).ravel()
 
 
 # =============================================================================
-# BAGIAN 9. SHAP 2 TINGKAT (SAMA SEPERTI NOTEBOOK: PCA -> FITUR ASLI)
+# BAGIAN 9. SHAP 2 TINGKAT (PCA -> FITUR ASLI)
 # =============================================================================
-# 1. KernelExplainer dihitung pada input model (Hectares, komponen PCA, kategori)
-#    dengan 10 data latar k-means dan 30 data uji pertama.
-# 2. Tingkat 1: SHAP dijumlah per kelompok fitur.
-# 3. Tingkat 2: SHAP tiap PC dibagi ke fitur asli sesuai proporsi |loading|.
 N_LATAR = 10
-SHAP_SETTING = {  # (jumlah data uji, nsamples KernelExplainer)
+SHAP_SETTING = {
     "LGBM": (30, "auto"),
     "DKL": (30, "auto"),
     "TabM": (30, "auto"),
-    # Hanya dipakai jika SHAP TabDPT tidak ada di hasil_notebook.json. Angkanya
-    # diperkecil karena TabDPT di CPU sangat lambat; isi (30, "auto") = notebook.
-    "TabDPT": (10, 200),
+    "TabDPT": (30, "auto"),
 }
 GRUP_LABEL = {
     "hectares": "Hectares",
@@ -1178,7 +1149,7 @@ GRUP_LABEL = {
     "pca_angin": "Kecepatan angin (PCA)",
     "pca_rh": "Kelembapan (PCA)",
 }
-GRUP_SKALA = ("Hectares", "Agronomi (PCA)")  # keduanya sebanding dengan luas lahan
+GRUP_SKALA = ("Hectares", "Agronomi (PCA)")
 COL_IMP, COL_HA = "Rata-rata |SHAP| (Kg)", "Setara per hektar (Kg/Ha)"
 
 
@@ -1192,18 +1163,17 @@ def get_feature_groups(pipe_res):
 
 
 def siapkan_input_shap(model_name, pipe, lgbm_models):
-    """Matriks input tiap model + fungsi prediksinya (hasil dalam Kg)."""
     num_names, cat_cols = pipe["pca_num_names"], pipe["pca_cat_cols"]
     n_num = len(num_names)
 
-    if model_name.startswith("DKL") or model_name == "TabDPT":  # PCA + one-hot
+    if model_name.startswith("DKL") or model_name == "TabDPT":
         ohe_names = pipe["ohe_pca"].get_feature_names_out(cat_cols).tolist() if cat_cols else []
         X_tr, X_te, names = pipe["X_train_pca_ohe"], pipe["X_test_pca_ohe"], num_names + ohe_names
         if model_name == "TabDPT":
             mdl, _ = train_tabdpt_model(pipe)
 
             def f(a):
-                return mdl.predict(np.asarray(a, dtype=np.float32), n_ensembles=1, seed=42)
+                return mdl.predict(np.asarray(a, dtype=np.float32))
 
         else:
             mdl, _, y_scaler, _ = train_dkl_model(pipe, varian(model_name))
@@ -1215,7 +1185,7 @@ def siapkan_input_shap(model_name, pipe, lgbm_models):
                         hasil.append(mdl(x.to(device)).mean.cpu().numpy())
                 return y_scaler.inverse_transform(np.concatenate(hasil).reshape(-1, 1))
 
-    else:  # LGBM & TabM: PCA + kode kategori
+    else:
         names = num_names + cat_cols
         if model_name.startswith("LGBM"):
             mdl = lgbm_models[model_name][0]
@@ -1251,7 +1221,6 @@ def siapkan_input_shap(model_name, pipe, lgbm_models):
 
 
 def urai_ke_fitur_asli(sv, names, pipe):
-    """Tingkat 2: kembalikan SHAP komponen PCA & one-hot ke fitur asli."""
     asli = {"Hectares": sv[:, names.index("Hectares_scaled")].copy()}
     for c in pipe["pca_cat_cols"]:
         idx = [i for i, n in enumerate(names) if n == c or n.startswith(c + "_")]
@@ -1272,11 +1241,17 @@ def urai_ke_fitur_asli(sv, names, pipe):
 def compute_shap_original(model_name, _pipe, _lgbm_models):
     X_te_asli = _pipe["X_all"].loc[_pipe["y_test"].index]
     n_uji, nsamples = SHAP_SETTING[model_name.split()[0]]
-    simpan = HASIL.get("shap_tabdpt") if model_name == "TabDPT" else None
-    if simpan and simpan["feature_names"][: len(_pipe["pca_num_names"])] != _pipe["pca_num_names"]:
-        simpan = None  # file berasal dari data/pipeline yang berbeda
 
-    if simpan:  # SHAP TabDPT resmi dari notebook
+    # Prioritas 1: ambil dari shap_all (semua model dari notebook)
+    simpan = HASIL.get("shap_all", {}).get(model_name)
+    # Prioritas 2: fallback ke shap_tabdpt jika modelnya TabDPT
+    if not simpan and model_name == "TabDPT":
+        simpan = HASIL.get("shap_tabdpt")
+
+    if simpan and simpan["feature_names"][: len(_pipe["pca_num_names"])] != _pipe["pca_num_names"]:
+        simpan = None
+
+    if simpan:
         sv, names = np.asarray(simpan["values"], dtype=float), simpan["feature_names"]
         base = float(simpan["base"])
     else:
@@ -1294,7 +1269,6 @@ def compute_shap_original(model_name, _pipe, _lgbm_models):
 
 
 def describe_direction(x, s):
-    """Arah pengaruh satu fitur dari pasangan (nilai fitur, nilai SHAP)."""
     if s.abs().max() < 1e-6:
         return "Tidak dipakai model"
     if isinstance(x.dtype, pd.CategoricalDtype):
@@ -1327,7 +1301,6 @@ def summarize_shap(res, groups, label_map):
             for c in sv.columns
         ]
     ).sort_values(COL_IMP, ascending=False, ignore_index=True)
-    # Kelompok: SHAP dijumlah dulu per baris, baru dimutlakkan
     by_group = sv.T.groupby(lambda c: groups.get(c, "Lainnya")).sum().T
     return feat, by_group.abs().mean().sort_values(ascending=False)
 
@@ -1339,7 +1312,6 @@ df_raw, df_clean, target_col = load_and_clean_data()
 pipe_res = build_shared_pca_pipeline(df_clean, target_col)
 lgbm_models = train_lgbm_models(pipe_res)
 
-# Angka hasil eksperimen notebook (diganti otomatis jika ada hasil_notebook.json)
 final_comparison = pd.DataFrame(
     [
         {"Model": "TabDPT", "RMSE": 1058.08, "MAE": 731.86, "R2": 0.9876},
@@ -1449,14 +1421,20 @@ def halaman_model():
     st.caption(T("diag_ket"))
     if not st.button(T("diag_tombol", model=nama), key="btn_diag"):
         return
-    y_true = pipe_res["y_test"].values
+
+    y_true = (
+        np.asarray(HASIL["y_test"], dtype=float)
+        if HASIL.get("y_test")
+        else pipe_res["y_test"].values
+    )
     with st.spinner(f"Menjalankan evaluasi {nama}..."):
         y_pred = prediksi_uji(nama, pipe_res, lgbm_models)
 
+    label_src = "Notebook" if (HASIL.get("predictions") and nama in HASIL["predictions"]) else "Live Run"
     m = st.columns(3)
-    m[0].metric("RMSE (Live Run)", f"{np.sqrt(mean_squared_error(y_true, y_pred)):,.2f} Kg")
-    m[1].metric("MAE (Live Run)", f"{mean_absolute_error(y_true, y_pred):,.2f} Kg")
-    m[2].metric("R² (Live Run)", f"{r2_score(y_true, y_pred):.4f}")
+    m[0].metric(f"RMSE ({label_src})", f"{np.sqrt(mean_squared_error(y_true, y_pred)):,.2f} Kg")
+    m[1].metric(f"MAE ({label_src})", f"{mean_absolute_error(y_true, y_pred):,.2f} Kg")
+    m[2].metric(f"R² ({label_src})", f"{r2_score(y_true, y_pred):.4f}")
 
     kiri, kanan = st.columns(2)
     fig = px.scatter(
@@ -1492,7 +1470,10 @@ def halaman_shap():
     nama = st.selectbox(T("shap_pilih"), ALL_MODEL_NAMES, index=IDX_MODEL, key="shap_mdl")
 
     siap = st.session_state.setdefault("shap_ready", set())
-    if nama not in lgbm_models and nama not in siap:
+    sudah_ada_json = bool(HASIL.get("shap_all", {}).get(nama)) or (
+        nama == "TabDPT" and bool(HASIL.get("shap_tabdpt"))
+    )
+    if nama not in lgbm_models and nama not in siap and not sudah_ada_json:
         st.caption(T("shap_ket"))
         if not st.button(T("shap_tombol", model=nama), type="primary", key="btn_shap"):
             return
@@ -1788,7 +1769,6 @@ with st.sidebar:
         except Exception:
             st.caption("Gambar sidebar tidak ditemukan. Periksa URL atau nama filenya.")
     st.markdown(f"### {T('side_menu')}")
-    # Ditulis ulang tiap run supaya pilihan tidak hilang saat nama menu diubah
     pilihan = st.session_state.get("menu")
     st.session_state["menu"] = pilihan if pilihan in menu_aktif else menu_aktif[0]
     menu = st.radio(
@@ -1800,13 +1780,15 @@ with st.sidebar:
     )
     if C["side_info_show"]:
         st.markdown("---")
+        status_json = "Aktif (hasil_notebook.json)" if HASIL else "Bawaan (tanpa JSON)"
         st.info(
             f"**{T('side_info')}**\n"
             f"- Baris awal: {df_raw.shape[0]:,}\n"
             f"- Baris bersih: {df_clean.shape[0]:,}\n"
             f"- Fitur asli: {df_clean.shape[1] - 1}\n"
             f"- Target: `{target_col}`\n"
-            f"- Model: **4 Model (7 Skenario)**"
+            f"- Model: **4 Model (7 Skenario)**\n"
+            f"- Sumber hasil: **{status_json}**"
         )
 
 if C["head_show"]:
