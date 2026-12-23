@@ -304,7 +304,7 @@ TEKS = {
         "shap": "Prediktor Apa yang Paling Penting?",
         "shap_intro": "Nilai **SHAP** menunjukkan berapa Kg sebuah fitur menaikkan atau menurunkan "
         "prediksi panen dibanding rata-rata prediksi. SHAP komponen PCA dikembalikan ke "
-        "**prediktor asli** sesuai bobot loading.",
+        "**prediktor asli** memakai loading (termasuk tandanya) dan nilai fitur pada tiap data.",
         "shap_pilih": "Pilih model yang dijelaskan:",
         "shap_ket": "SHAP untuk DKL, TabM, dan TabDPT butuh waktu lebih lama jika hasil_notebook.json "
         "tidak tersedia karena model dilatih dulu.",
@@ -802,6 +802,54 @@ def buat_css():
         .kartu-angka { gap: 14px; }
     }
 
+    /* Tabel panel gelap */
+    .tabel {
+        --neon: color-mix(in srgb, var(--second) 62%, #FFFFFF);
+        --garis: color-mix(in srgb, var(--neon) 16%, transparent);
+        overflow: auto; margin: 6px 0 22px; border-radius: var(--radius);
+        background:
+            radial-gradient(circle at 92% 0%, color-mix(in srgb, var(--primary) 42%, transparent), transparent 48%),
+            var(--dark);
+        border: 1px solid color-mix(in srgb, var(--neon) 45%, transparent);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--second) 12%, transparent), var(--shadow);
+        scrollbar-color: var(--second) transparent; scrollbar-width: thin;
+    }
+    .tabel:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .stApp .tabel table { width: 100%; margin: 0; border-collapse: separate; border-spacing: 0; border: 0; }
+    .stApp .tabel th, .stApp .tabel td {
+        border: 0; border-bottom: 1px solid var(--garis); padding: 11px 18px;
+        color: #FFFFFF; font-size: 14px; text-align: left; white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+    .stApp .tabel th {
+        position: sticky; top: 0; z-index: 2; font-weight: 600;
+        background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--primary) 72%, var(--dark)));
+        color: var(--on-primary); border-bottom: 2px solid var(--neon);
+    }
+    .stApp .tabel .n { text-align: right; }
+    .stApp .tabel td.no { color: color-mix(in srgb, var(--neon) 80%, transparent); }
+    .stApp .tabel td.utama { font-weight: 600; }
+    .stApp .tabel td.n { position: relative; }
+    .tabel td i {
+        position: absolute; right: 18px; bottom: 5px; height: 3px; border-radius: 3px;
+        max-width: calc(100% - 36px);
+        background: linear-gradient(270deg, var(--neon), var(--second));
+        box-shadow: 0 0 8px var(--second);
+    }
+    .stApp .tabel tbody tr:hover td { background: color-mix(in srgb, var(--neon) 14%, transparent); }
+    .stApp .tabel tr.juara td {
+        background: color-mix(in srgb, var(--accent) 24%, transparent); font-weight: 600;
+    }
+    .stApp .tabel tr.juara td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
+    .stApp .tabel tbody tr:last-child td { border-bottom: 0; }
+    .tabel .tanda {
+        display: inline-block; border: 1px solid color-mix(in srgb, var(--neon) 60%, transparent);
+        background: color-mix(in srgb, var(--second) 24%, transparent);
+        border-radius: 99px; padding: 1px 12px; font-size: 13px;
+    }
+    .tabel .t-ya { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 34%, transparent); }
+    .tabel .t-tidak { border-color: transparent; background: rgba(255,255,255,.10); }
+
     /* Kartu hasil simulasi */
     .hasil {
         background: var(--dark); color: #FFFFFF; border-radius: var(--radius);
@@ -1003,6 +1051,55 @@ def kartu_angka(daftar):
         for i, (a, k) in enumerate(daftar)
     )
     st.markdown(f'<div class="kartu-angka">{isi}</div>', unsafe_allow_html=True)
+
+
+def format_sel(v, fmt=None):
+    if pd.isna(v):
+        return "–"
+    if fmt:
+        return format(v, fmt)
+    teks = f"{v:,.4f}"
+    return teks.rstrip("0").rstrip(".")
+
+
+def tabel(df, batang=(), skala=None, fmt=None, nama=None, nomor=False, sorot_baris=None, tinggi=520):
+    """Tabel bergaya panel gelap yang mengikuti tema.
+
+    batang: kolom angka yang diberi garis nilai; skala: data acuan nilai maksimumnya.
+    fmt: format angka per kolom; nama: judul kolom pengganti; sorot_baris: indeks baris yang ditonjolkan.
+    """
+    fmt, nama = fmt or {}, nama or {}
+    skala = df if skala is None else skala
+    angka = {c for c in df.columns if pd.api.types.is_numeric_dtype(df[c])}
+    maks = {c: skala[c].abs().max() for c in batang if c in angka}
+    kepala = "".join(
+        f'<th class="{"n" if c in angka else ""}">{html.escape(str(nama.get(c, c)))}</th>' for c in df.columns
+    )
+    if nomor:
+        kepala = '<th class="n">No</th>' + kepala
+    isi = []
+    for i, (_, baris) in enumerate(df.iterrows()):
+        sel = [f'<td class="n no">{i + 1}</td>'] if nomor else []
+        for j, c in enumerate(df.columns):
+            v = baris[c]
+            if c in angka:
+                garis = ""
+                if maks.get(c, 0) > 0 and not pd.isna(v):
+                    garis = f'<i style="width:{min(abs(v) / maks[c], 1) * 100:.1f}%"></i>'
+                sel.append(f'<td class="n">{format_sel(v, fmt.get(c))}{garis}</td>')
+            elif j == 0 and not nomor:
+                sel.append(f'<td class="utama">{html.escape(str(v))}</td>')
+            elif len(str(v)) <= 24:
+                sel.append(f'<td><span class="tanda t-{html.escape(str(v)).lower()}">{html.escape(str(v))}</span></td>')
+            else:
+                sel.append(f"<td>{html.escape(str(v))}</td>")
+        kelas = ' class="juara"' if sorot_baris == i else ""
+        isi.append(f"<tr{kelas}>{''.join(sel)}</tr>")
+    st.markdown(
+        f'<div class="tabel" tabindex="0" style="max-height:{tinggi}px"><table><thead><tr>{kepala}</tr></thead>'
+        f"<tbody>{''.join(isi)}</tbody></table></div>",
+        unsafe_allow_html=True,
+    )
 
 
 # =============================================================================
@@ -1549,7 +1646,27 @@ def siapkan_input_shap(model_name, pipe, lgbm_models):
     return X_tr, X_te, names, lambda a: np.asarray(f(np.asarray(a))).ravel()
 
 
-def urai_ke_fitur_asli(sv, names, pipe):
+def pecah_shap_pc(shap_pc, skor, batas=0.1):
+    """Pecah SHAP satu PC ke fitur asli memakai loading.
+
+    skor[i, j] = loading_j x nilai terstandar fitur j pada data i, sehingga jumlah
+    skor satu baris = nilai PC baris itu. Bagian tiap fitur = skor_j / nilai PC.
+    Jumlah semua bagian selalu sama dengan SHAP PC.
+
+    Jika skor positif dan negatif hampir saling menghapus (nilai PC mendekati 0),
+    pembagian itu tidak stabil. Baris tersebut memakai |skor_j| / jumlah |skor|.
+    """
+    nilai_pc, total = skor.sum(axis=1), np.abs(skor).sum(axis=1)
+    stabil = np.abs(nilai_pc) > batas * total
+    porsi = np.full(skor.shape, 1.0 / skor.shape[1])  # hanya terpakai jika semua skor = 0
+    ada = ~stabil & (total > 0)
+    porsi[stabil] = skor[stabil] / nilai_pc[stabil, None]
+    porsi[ada] = np.abs(skor[ada]) / total[ada, None]
+    return shap_pc[:, None] * porsi, stabil
+
+
+def urai_ke_fitur_asli(sv, names, pipe, X_asli):
+    """SHAP PCA -> fitur asli. X_asli: nilai fitur asli untuk baris yang sama dengan sv."""
     asli = {"Hectares": sv[:, names.index("Hectares_scaled")].copy()}
     for c in pipe["pca_cat_cols"]:
         idx = [i for i, n in enumerate(names) if n == c or n.startswith(c + "_")]
@@ -1557,12 +1674,12 @@ def urai_ke_fitur_asli(sv, names, pipe):
     for name, pp, cols in pipe["pca_transformer_num"].transformers_:
         if name not in GRUP_LABEL or name == "hectares":
             continue
-        for c in cols:
-            asli[c] = np.zeros(len(sv))
-        for k, load in enumerate(np.abs(pp.named_steps["pca"].components_)):
-            pc = sv[:, names.index(f"{name}_PC{k + 1}")]
-            for c, w in zip(cols, load / load.sum()):
-                asli[c] += pc * w
+        z = np.asarray(pp[:-1].transform(X_asli[cols]))  # imputasi + standardisasi, tanpa PCA
+        bagian = np.zeros_like(z)
+        for k, loading in enumerate(pp.named_steps["pca"].components_):
+            shap_pc = sv[:, names.index(f"{name}_PC{k + 1}")]
+            bagian += pecah_shap_pc(shap_pc, z * loading)[0]
+        asli.update({c: bagian[:, j] for j, c in enumerate(cols)})
     return pd.DataFrame(asli)
 
 
@@ -1590,7 +1707,7 @@ def compute_shap_original(model_name, _pipe, _lgbm_models):
         sv = np.asarray(explainer.shap_values(X_te[:n_uji], nsamples=nsamples, silent=True))
         base = float(np.ravel(explainer.expected_value)[0])
     return {
-        "shap": urai_ke_fitur_asli(sv, names, _pipe),
+        "shap": urai_ke_fitur_asli(sv, names, _pipe, X_te_asli.iloc[: len(sv)]),
         "X": X_te_asli.iloc[: len(sv)].reset_index(drop=True),
         "base": base,
         "n_bg": N_LATAR,
@@ -1889,11 +2006,12 @@ def halaman_dashboard():
 def halaman_eda():
     if C["s_pratinjau"]:
         st.subheader(T("pratinjau"))
-        st.dataframe(df_clean.head(C["n_rows"]), **LEBAR)
+        pratinjau = df_clean.head(C["n_rows"])
+        tabel(pratinjau, batang=pratinjau.columns, skala=df_clean, nomor=True)
 
     if C["s_uji"]:
         st.subheader(T("uji"))
-        st.dataframe(compute_cat_stats(df_clean, target_col), hide_index=True, **LEBAR)
+        tabel(compute_cat_stats(df_clean, target_col), batang=["Eta-squared"])
 
     if C["s_korelasi"]:
         st.subheader(T("korelasi"))
@@ -1944,15 +2062,12 @@ def halaman_model():
 
     if C["s_banding"]:
         st.subheader(T("banding"))
-        st.dataframe(
+        tabel(
             final_comparison.sort_values("RMSE"),
-            hide_index=True,
-            column_config={
-                "RMSE": st.column_config.NumberColumn("RMSE (Kg)", format="%.2f"),
-                "MAE": st.column_config.NumberColumn("MAE (Kg)", format="%.2f"),
-                "R2": st.column_config.NumberColumn("R²", format="%.4f"),
-            },
-            **LEBAR,
+            batang=["RMSE", "MAE"],
+            fmt={"RMSE": ",.2f", "MAE": ",.2f", "R2": ".4f"},
+            nama={"RMSE": "RMSE (Kg)", "MAE": "MAE (Kg)", "R2": "R²"},
+            sorot_baris=0,
         )
 
     if C["s_metrik"]:
@@ -1966,7 +2081,7 @@ def halaman_model():
 
     if C["s_loading"]:
         st.subheader(f"{T('loading')} (Explained Variance: {pipe_res['agro_var_pct']}%)")
-        st.dataframe(pipe_res["loadings_agro"], hide_index=True, **LEBAR)
+        tabel(pipe_res["loadings_agro"], batang=["Loading PC1"], fmt={"Loading PC1": ".4f"})
 
     if not C["s_diag"]:
         return
@@ -2116,10 +2231,12 @@ def halaman_shap():
 
     if C["s_shap_tabel"]:
         with st.expander(T("shap_tabel")):
-            st.dataframe(feat.drop(columns="kolom").round(1), hide_index=True, **LEBAR)
+            tabel(
+                feat.drop(columns="kolom"), batang=[COL_IMP, COL_HA], fmt={COL_IMP: ",.1f", COL_HA: ",.1f"}
+            )
     st.caption(
         f"Metode: Kernel SHAP pada {len(res['X'])} data uji, {res['n_bg']} data latar k-means dari "
-        f"data latih; SHAP komponen PCA dibagi ke fitur asli sesuai |loading|. Rata-rata prediksi (nilai dasar): {res['base']:,.0f} Kg."
+        f"data latih; SHAP komponen PCA diurai ke fitur asli memakai loading × nilai terstandar. Rata-rata prediksi (nilai dasar): {res['base']:,.0f} Kg."
     )
 
 
@@ -2133,6 +2250,14 @@ def tulis_interpretasi(nama, feat, other, kg_skala, grp_other, groups, is_scale)
     n_env = len(X_all[env_cols].drop_duplicates())
     mae = final_comparison.set_index("Model").loc[nama, "MAE"]
     kg_lain, nama_lain = grp_other.iloc[0], grp_other.index[0]
+    loading_agro = pipe_res["loadings_agro"]["Loading PC1"].abs()
+    catatan_kembar = ""
+    if loading_agro.max() - loading_agro.min() < 1e-3:
+        catatan_kembar = (
+            f"- **SHAP {len(loading_agro)} input pertanian sama besar** karena nilainya selalu sebanding "
+            f"satu sama lain (loading semuanya {loading_agro.iloc[0]:.3f}). Data ini tidak bisa menunjukkan "
+            f"input mana yang lebih penting.\n"
+        )
 
     if kg_skala >= kg_lain:
         rasio = f"{kg_skala / kg_lain:,.1f} kali" if kg_lain > 0 else "jauh di atas"
@@ -2171,6 +2296,7 @@ def tulis_interpretasi(nama, feat, other, kg_skala, grp_other, groups, is_scale)
         f"Hectares: {scale_corr:.3f}. Urutan di dalam kelompok ini (tertinggi: "
         f"{feat[is_scale].iloc[0]['Fitur']}) tidak membuktikan bahwa menambah pupuk per hektar "
         f"menaikkan panen.\n"
+        f"{catatan_kembar}"
         f"- **Cuaca hanya punya {n_env} kombinasi unik** dari {len(X_all):,} baris, sehingga "
         f"peringkat antarfitur cuaca bersifat indikatif.\n"
         f"- **Ukuran efek.** {efek}\n"
