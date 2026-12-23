@@ -72,6 +72,9 @@ KUNCI_WARNA = [
     "c_low", "c_negative", "c_head_text",
 ]
 TEMA = {
+    "Biru Navy": ["#EEF5FE", "#FFFFFF", "#0B2545", "#D3E2F3", "#12304F",
+                  "#0B2545", "#1565C0", "#0A93B8", "#E86F00", "#7A4FB5",
+                  "#9CC8EE", "#C62828", "#FFFFFF"],
     # hijau daun, biru air irigasi, kuning gabah, cokelat tanah
     "Terasering": ["#F3F7F5", "#FFFFFF", "#10382F", "#D3E0DA", "#22332D",
                    "#0E3B31", "#1B8354", "#2E7EA6", "#E2A52B", "#9A5B3D",
@@ -92,7 +95,7 @@ TEMA = {
                  "#1F1F1F", "#4A4A4A", "#767676", "#A0A0A0", "#8A8178",
                  "#D0D0D0", "#B3261E", "#FFFFFF"],
 }
-TEMA_AWAL = "Terasering"
+TEMA_AWAL = "Biru Navy"
 
 FONT = {
     "Bawaan Streamlit": None,
@@ -132,25 +135,26 @@ SPEC_GRUP = {
         "c_negative": ("warna", "Korelasi negatif", _w["c_negative"], None),
     },
     "Font & Layout": {
-        "font": ("pilih", "Font teks isi & grafik", "Instrument Sans", list(FONT)),
-        "font_judul": ("pilih", "Font judul & angka", "Bricolage Grotesque", list(FONT)),
+        "font": ("pilih", "Font teks isi & grafik", "Poppins", list(FONT)),
+        "font_judul": ("pilih", "Font judul & angka", "Poppins", list(FONT)),
         "font_size": ("angka", "Ukuran teks isi (px)", 16, (12, 22, 1)),
-        "sub_size": ("angka", "Ukuran judul bagian (px)", 24, (16, 40, 1)),
+        "sub_size": ("angka", "Ukuran judul bagian (px)", 30, (16, 40, 1)),
+        "nav": ("pilih", "Posisi menu", "Atas", ["Atas", "Samping"]),
         "layout": ("pilih", "Lebar halaman", "wide", ["wide", "centered"]),
         "sidebar_width": ("angka", "Lebar sidebar (px)", 300, (220, 480, 10)),
         "sidebar_line": ("angka", "Tebal garis sidebar (px)", 0, (0, 10, 1)),
-        "radius": ("angka", "Kelengkungan sudut (px)", 14, (0, 30, 1)),
-        "shadow": ("saklar", "Tampilkan bayangan", False, None),
+        "radius": ("angka", "Kelengkungan sudut (px)", 20, (0, 30, 1)),
+        "shadow": ("saklar", "Tampilkan bayangan", True, None),
     },
     "Header": {
         "head_show": ("saklar", "Tampilkan header judul", True, None),
         "head_icon": ("teks", "Ikon/emoji header (kosong = tanpa ikon)", "", None),
         "head_icon_size": ("angka", "Ukuran ikon (px)", 45, (0, 100, 1)),
-        "head_title_size": ("angka", "Ukuran judul (px)", 40, (16, 60, 1)),
+        "head_title_size": ("angka", "Ukuran judul (px)", 44, (16, 60, 1)),
         "head_sub_size": ("angka", "Ukuran subjudul (px)", 17, (10, 30, 1)),
-        "head_pad": ("angka", "Jarak dalam header (px)", 40, (6, 80, 2)),
+        "head_pad": ("angka", "Jarak dalam header (px)", 52, (6, 80, 2)),
         "head_align": ("pilih", "Posisi judul", "Kiri", ["Kiri", "Tengah"]),
-        "head_style": ("pilih", "Gaya latar", "Terasering", ["Terasering", "Gradasi", "Polos", "Gambar"]),
+        "head_style": ("pilih", "Gaya latar", "Gradasi", ["Terasering", "Gradasi", "Polos", "Gambar"]),
         "head_img": ("teks", "URL gambar latar (untuk gaya Gambar)", "", None),
         "head_line": ("angka", "Tebal garis kiri (px)", 0, (0, 20, 1)),
     },
@@ -166,9 +170,9 @@ SPEC_GRUP = {
         "side_info_show": ("saklar", "Tampilkan info dataset", True, None),
     },
     "Kartu & Tombol": {
-        "kpi_size": ("angka", "Ukuran angka KPI (px)", 30, (14, 60, 1)),
+        "kpi_size": ("angka", "Ukuran angka KPI (px)", 38, (14, 60, 1)),
         "kpi_line": ("angka", "Tebal garis kiri KPI (px)", 0, (0, 15, 1)),
-        "kpi_align": ("pilih", "Posisi isi KPI", "Kiri", ["Kiri", "Tengah"]),
+        "kpi_align": ("pilih", "Posisi isi KPI", "Tengah", ["Kiri", "Tengah"]),
         "btn_style": ("pilih", "Gaya tombol utama", "Polos", ["Gradasi", "Polos"]),
         "btn_full": ("saklar", "Tombol selebar halaman", False, None),
     },
@@ -209,24 +213,68 @@ SPEC_GRUP = {
 TEKS = {
     "Umum": {
         "tab": "Dashboard Prediksi Hasil Panen Padi",
-        "judul": "Analisis & Prediksi Hasil Panen Padi",
+        "judul": "Prediksi Hasil Panen Padi",
         "subjudul": "Jelajahi data panen, bandingkan LightGBM, DKL, TabM, dan TabDPT, "
         "lalu simulasikan hasil panen dari kondisi lahan.",
         "side_caption": "Analitik produksi padi",
         "side_menu": "Menu",
         "side_info": "Info dataset",
-        "menu_eda": ":material/bar_chart: Dataset & EDA",
-        "menu_model": ":material/leaderboard: Model & evaluasi",
-        "menu_shap": ":material/psychology: Interpretasi SHAP",
-        "menu_sim": ":material/calculate: Simulasi prediksi",
-        "menu_custom": ":material/palette: Kustomisasi tampilan",
+        "merek": "Prediksi Hasil Panen Padi",
+        "lencana": "Analisis data produksi padi",
+        "menu_intro": "Introduction",
+        "menu_kamus": "Kamus Variabel",
+        "menu_dash": "Dashboard",
+        "menu_export": "Export",
+        "menu_eda": "Data Analysis",
+        "menu_model": "Evaluasi Model",
+        "menu_shap": "SHAP",
+        "menu_sim": "ML Prediction",
+        "menu_custom": "Tampilan",
         "footer": "",
     },
-    "Halaman 1: EDA": {
-        "kpi_awal": "Baris Awal",
-        "kpi_bersih": "Baris Bersih",
-        "kpi_fitur": "Jumlah Fitur Asli",
-        "kpi_mean": "Rata-rata Panen",
+    "Introduction": {
+        "kpi_data": "Baris data bersih",
+        "kpi_prediktor": "Variabel prediktor",
+        "kpi_model": "Model dibandingkan",
+        "kpi_r2": "R² model terbaik ({model})",
+        "latar": "Latar Belakang Masalah",
+        "latar_isi": "Padi adalah sumber pangan pokok di Indonesia. Perkiraan hasil panen membantu petani "
+        "merencanakan kebutuhan pupuk, tenaga kerja, dan penjualan sebelum masa panen tiba.\n\n"
+        "Masalahnya, hasil panen dipengaruhi banyak hal sekaligus: luas lahan, benih, pupuk, hujan, suhu, "
+        "angin, dan kelembapan. Pengaruh gabungannya sulit diperkirakan hanya dari pengalaman.\n\n"
+        "Dashboard ini memakai machine learning untuk mempelajari pola dari data budidaya padi, lalu "
+        "memperkirakan total hasil panen (Kg) dan menjelaskan variabel yang paling berpengaruh.",
+        "tujuan": "Tujuan Analisis",
+        "tujuan_isi": "- Mengenali pola hasil panen lewat eksplorasi data.\n"
+        "- Membandingkan empat model dalam tujuh skenario (baseline dan tuned).\n"
+        "- Menjelaskan prediksi model dengan SHAP sampai ke variabel asli.\n"
+        "- Menyediakan simulasi hasil panen dari kondisi lahan yang dimasukkan pengguna.",
+        "alur": "Alur Analisis",
+        "alur_isi": "1. **Pembersihan data:** hapus duplikat, kolom konstan, serta Agriblock, Variety, dan Trash.\n"
+        "2. **Pembagian data:** 80% data latih dan 20% data uji.\n"
+        "3. **Grouped PCA:** variabel yang sejenis diringkas per kelompok, dipelajari dari data latih saja.\n"
+        "4. **Pelatihan model:** LightGBM, DKL, TabM, dan TabDPT.\n"
+        "5. **Evaluasi dan interpretasi:** RMSE, MAE, R², lalu SHAP.",
+        "model_judul": "Model yang Dibandingkan",
+    },
+    "Kamus Variabel": {
+        "kamus": "Kamus Variabel dan Arti Kategori",
+        "kamus_ket": "Arti variabel dibaca dari nama kolomnya. Rentang, rata-rata, dan jumlah data dihitung langsung dari data bersih.",
+    },
+    "Dashboard": {
+        "dash": "Dashboard Eksplorasi Data",
+        "kpi_jumlah": "Jumlah data",
+        "kpi_rata": "Rata-rata panen (Kg)",
+        "kpi_luas": "Rata-rata luas lahan (Ha)",
+        "kpi_perha": "Rata-rata panen (Kg/Ha)",
+        "g_komposisi": "Komposisi {fitur}",
+        "g_sebar": "{fitur} terhadap {target}",
+    },
+    "Export": {
+        "ekspor": "Export Data dan Hasil",
+        "ekspor_ket": "Semua file berformat CSV dan bisa dibuka di Excel.",
+    },
+    "Data Analysis": {
         "pratinjau": "Pratinjau Data Bersih",
         "g_hist": "Distribusi {target}",
         "pilih_kat": "Pilih Fitur Kategorikal:",
@@ -235,7 +283,7 @@ TEKS = {
         "korelasi": "Korelasi Pearson Fitur Numerik terhadap Target",
         "g_corr": "Korelasi Fitur Numerik terhadap {target}",
     },
-    "Halaman 2: Model": {
+    "Evaluasi Model": {
         "banding": "Perbandingan Final 4 Model (7 Skenario Baseline & Tuned)",
         "juara_rmse": "RMSE terendah",
         "juara_mae": "MAE terendah",
@@ -252,7 +300,7 @@ TEKS = {
         "g_scatter": "Aktual vs Prediksi — {model}",
         "g_resid": "Distribusi Residual — {model}",
     },
-    "Halaman 3: SHAP": {
+    "Interpretasi SHAP": {
         "shap": "Prediktor Apa yang Paling Penting?",
         "shap_intro": "Nilai **SHAP** menunjukkan berapa Kg sebuah fitur menaikkan atau menurunkan "
         "prediksi panen dibanding rata-rata prediksi. SHAP komponen PCA dikembalikan ke "
@@ -277,7 +325,7 @@ TEKS = {
         "g_dep": "Pengaruh {fitur} terhadap Prediksi — {model}",
         "shap_tabel": "Tabel lengkap SHAP semua prediktor",
     },
-    "Halaman 4: Simulasi": {
+    "ML Prediction": {
         "sim": "Simulasi Prediksi Hasil Panen Padi (Kg)",
         "sim_1": "Langkah 1: Pilih Model Prediksi",
         "sim_2": "Langkah 2: Masukkan Nilai Variabel Prediktor",
@@ -292,26 +340,33 @@ TEKS = {
 # ---- 1d. Bagian yang bisa ditampilkan/disembunyikan --------------------------
 SEKSI = {
     "Menu": {
-        "p_eda": "Halaman 1: EDA",
-        "p_model": "Halaman 2: Model",
-        "p_shap": "Halaman 3: SHAP",
-        "p_sim": "Halaman 4: Simulasi",
+        "p_intro": "Introduction",
+        "p_kamus": "Kamus Variabel",
+        "p_dash": "Dashboard",
+        "p_export": "Export",
+        "p_eda": "Data Analysis",
+        "p_model": "Evaluasi Model",
+        "p_shap": "SHAP",
+        "p_sim": "ML Prediction",
     },
-    "Halaman 1: EDA": {
-        "s_kpi": "Kartu KPI",
-        "s_pratinjau": "Pratinjau data",
+    "Dashboard": {
+        "s_kpi": "Kartu angka",
         "s_dist": "Grafik distribusi & kategori",
+        "s_sebar": "Grafik sebar",
+    },
+    "Data Analysis": {
+        "s_pratinjau": "Pratinjau data",
         "s_uji": "Tabel uji statistik",
         "s_korelasi": "Grafik korelasi",
     },
-    "Halaman 2: Model": {
+    "Evaluasi Model": {
         "s_juara": "Kartu model terbaik",
         "s_banding": "Tabel perbandingan",
         "s_metrik": "Grafik RMSE, MAE, R²",
         "s_loading": "Loadings PCA",
         "s_diag": "Diagnostik prediksi",
     },
-    "Halaman 3: SHAP": {
+    "Interpretasi SHAP": {
         "s_shap_kpi": "Kartu ringkasan",
         "s_shap_grup": "Grafik kelompok",
         "s_shap_fitur": "Grafik per prediktor",
@@ -421,7 +476,7 @@ st.set_page_config(
     page_title=C["t_tab"] or "Dashboard",
     page_icon="🌾",
     layout=C["layout"],
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="expanded" if C["nav"] == "Samping" else "collapsed",
 )
 torch.manual_seed(42)
 np.random.seed(42)
@@ -483,17 +538,21 @@ def buat_css():
     aturan_font = ""
     if font:
         aturan_font += (
-            ".stApp, .stApp p, .stApp li, .paddy-header .sub, .hasil, .hasil div, .stApp label, .stApp input, .stApp textarea"
+            ".stApp, .stApp p, .stApp li, .paddy-header .sub, .hasil, .hasil div, .kartu-angka, .kartu-angka div, .lencana, .chip, .nama-var, .pita, .stApp td, .stApp th, .stApp label, .stApp input, .stApp textarea"
             f"{{font-family: '{font}', sans-serif !important;}}"
         )
     if font_judul:
         aturan_font += (
-            ".stApp h1, .stApp h2, .stApp h3, .stApp h4, .paddy-header .judul, .hasil .angka,"
+            ".stApp h1, .stApp h2, .stApp h3, .stApp h4, .paddy-header .judul, .hasil .angka, .kartu-angka .angka, .navbar-merek,"
             ".stApp [data-testid='stMetricValue'], .stApp [data-testid='stMetricValue'] p"
             f"{{font-family: '{font_judul}', sans-serif !important;}}"
         )
 
-    latar_head = "linear-gradient(135deg, var(--dark) 0%, var(--primary) 65%, var(--second) 100%)"
+    terang = campur(C["c_second"], "#FFFFFF", 0.22)
+    latar_head = (
+        f"radial-gradient(circle at 86% 22%, {terang}CC 0%, {terang}00 46%), "
+        f"linear-gradient(110deg, var(--dark) 0%, var(--primary) 70%, {campur(C['c_primary'], terang, 0.6)} 100%)"
+    )
     if C["head_style"] == "Terasering":
         d = C["c_dark"]
         latar_head = (
@@ -522,8 +581,13 @@ def buat_css():
         --primary: {C['c_primary']}; --second: {C['c_second']}; --accent: {C['c_accent']};
         --head-text: {C['c_head_text']}; --radius: {C['radius']}px;
         --side-text: {teks_di_atas(C['c_sidebar'])}; --on-primary: {teks_di_atas(C['c_primary'])};
+        --dark-2: {campur(C['c_dark'], C['c_primary'], 0.45)}; --on-dark: {teks_di_atas(C['c_dark'])};
+        --primary-2: {campur(C['c_primary'], '#FFFFFF', 0.16)};
+        --second-2: {campur(C['c_second'], '#FFFFFF', 0.22)}; --on-second: {teks_di_atas(C['c_second'])};
+        --accent-2: {campur(C['c_accent'], '#FFC145', 0.35)}; --on-accent: {teks_di_atas(C['c_accent'])};
+        --tint-2: {campur(C['c_card'], C['c_primary'], 0.13)};
         --tint: {campur(C['c_card'], C['c_primary'], 0.09)};
-        --shadow: {'0 3px 10px rgba(0,0,0,.10)' if C['shadow'] else 'none'};
+        --shadow: {'0 6px 18px ' + C['c_dark'] + '1F' if C['shadow'] else 'none'};
         --head-bg: {latar_head}; --btn-bg: {latar_btn};
         --head-pad: {C['head_pad']}px; --head-line: {C['head_line']}px;
         --head-title: {C['head_title_size']}px; --head-sub: {C['head_sub_size']}px;
@@ -661,14 +725,82 @@ def buat_css():
     }
     .stApp [data-testid="stMetricValue"] p { font-size: var(--kpi-size); line-height: 1.3; }
 
-    /* Kartu KPI utama: satu angka yang paling penting diberi latar penuh */
-    .st-key-kpi_utama div[data-testid="stMetric"] {
-        background: var(--primary); border-color: var(--primary);
+    /* Kartu angka bergradasi */
+    .kartu-angka {
+        display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+        gap: 28px; margin: 4px 0 24px;
     }
-    .st-key-kpi_utama [data-testid="stMetricLabel"] p,
-    .st-key-kpi_utama [data-testid="stMetricLabel"] span,
-    .st-key-kpi_utama [data-testid="stMetricValue"],
-    .st-key-kpi_utama [data-testid="stMetricValue"] p { color: var(--on-primary) !important; }
+    .kartu-angka > div {
+        border-radius: var(--radius); padding: 22px 20px; box-shadow: var(--shadow);
+        text-align: var(--kpi-align);
+    }
+    .kartu-angka .angka { font-size: var(--kpi-size); font-weight: 600; line-height: 1.25; }
+    .k-tua { background: linear-gradient(135deg, var(--dark), var(--dark-2)); color: var(--on-dark); }
+    .k-utama { background: linear-gradient(135deg, var(--primary), var(--primary-2)); color: var(--on-primary); }
+    .k-kedua { background: linear-gradient(135deg, var(--second), var(--second-2)); color: var(--on-second); }
+    .k-aksen { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--on-accent); }
+
+    /* Judul bagian dengan garis kiri */
+    .stApp [data-testid="stMain"] h3 {
+        border-left: 7px solid var(--primary); padding: 2px 0 2px 16px; margin: 16px 0 4px;
+        line-height: 1.3;
+    }
+
+    /* Kartu putih bergaris atas: teks, panel filter, dan grafik */
+    [class*="st-key-kartu_"], .stApp div[data-testid="stPlotlyChart"] {
+        background: var(--card); border: 0; border-top: 6px solid var(--primary);
+        border-radius: var(--radius); box-shadow: var(--shadow);
+    }
+    [class*="st-key-kartu_"] { padding: 24px 30px 28px; }
+    [class*="st-key-kartu_kedua"] { border-top-color: var(--second); }
+    .pita {
+        background: linear-gradient(90deg, var(--dark), var(--primary)); color: var(--head-text);
+        border-radius: calc(var(--radius) * .75); padding: 12px 22px; margin: 16px 0 4px;
+        font-size: 21px; font-weight: 600;
+    }
+    .chip {
+        display: inline-block; background: var(--tint-2); color: var(--dark); font-weight: 600;
+        font-size: 13px; border-radius: 99px; padding: 3px 13px; margin: 0 8px 4px 0;
+    }
+    .nama-var { font-size: 19px; font-weight: 600; color: var(--dark); margin-bottom: 6px; overflow-wrap: anywhere; }
+    .lencana {
+        display: inline-block; background: rgba(255,255,255,.2); color: var(--head-text);
+        font-weight: 600; font-size: 18px; border-radius: 99px; padding: 6px 20px; margin-bottom: 18px;
+    }
+
+    /* Menu di atas */
+    .st-key-navbar {
+        position: fixed; top: 0; left: 0; right: 0; z-index: 999990; height: 64px;
+        width: 100% !important; max-width: none;
+        background: linear-gradient(90deg, var(--dark), var(--primary) 62%, var(--primary-2));
+        box-shadow: 0 3px 12px rgba(0,0,0,.25); padding: 0 28px;
+        display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 24px;
+        overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+    }
+    .st-key-navbar > div { width: auto !important; flex: 0 0 auto; }
+    .st-key-navbar [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+    .navbar-merek { color: var(--head-text); font-size: 21px; font-weight: 500; white-space: nowrap; }
+    .st-key-navbar [role="radiogroup"] { flex-wrap: nowrap; gap: 4px; }
+    .st-key-navbar [role="radiogroup"] label {
+        height: 64px; margin: 0; padding: 0 9px; display: flex; align-items: center;
+        cursor: pointer; border-bottom: 4px solid transparent; border-top: 4px solid transparent;
+    }
+    .st-key-navbar [role="radiogroup"] label p {
+        color: var(--head-text) !important; font-size: 15px !important; white-space: nowrap;
+    }
+    .st-key-navbar [role="radiogroup"] label:hover { background: rgba(255,255,255,.1); }
+    .st-key-navbar [role="radiogroup"] label:has(input:checked) { border-bottom-color: #FFC145; }
+    .st-key-navbar [role="radiogroup"] label:has(input:focus-visible) {
+        outline: 2px solid #FFC145; outline-offset: -4px;
+    }
+    .st-key-navbar [data-testid="stRadioOption"] > div > div:first-child,
+    .st-key-navbar label[data-baseweb="radio"] > div:first-child { display: none; }
+    @media (max-width: 640px) {
+        .st-key-navbar { padding: 0 14px; gap: 10px; }
+        .navbar-merek { display: none; }
+        [class*="st-key-kartu_"] { padding: 18px; }
+        .kartu-angka { gap: 14px; }
+    }
 
     /* Kartu hasil simulasi */
     .hasil {
@@ -739,9 +871,16 @@ def buat_css():
     .stApp input[type="text"], .stApp input[type="number"], .stApp textarea { background-color: var(--card) !important; }
     div[data-baseweb="select"] *, .stApp input, .stApp textarea { color: var(--text) !important; }
     div[data-testid="stPlotlyChart"], div[data-testid="stDataFrame"] {
-        border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border);
+        border-radius: var(--radius); overflow: hidden;
     }
+    div[data-testid="stDataFrame"] { border: 1px solid var(--border); box-shadow: var(--shadow); }
     """
+    if C["nav"] == "Atas":  # menu atas menggantikan sidebar dan bilah bawaan Streamlit
+        aturan += """
+        section[data-testid="stSidebar"], header[data-testid="stHeader"] { display: none; }
+        [data-testid="stMainBlockContainer"] { padding: 72px 30px 60px; }
+        @media (max-width: 640px) { [data-testid="stMainBlockContainer"] { padding: 68px 14px 40px; } }
+        """
     return impor + variabel + aturan + aturan_font + C["css"].replace("<", "")
 
 
@@ -853,6 +992,17 @@ def plot_beeswarm(res, feat, title):
         yaxis=dict(tickvals=list(range(len(order))), ticktext=order["Fitur"].tolist()),
     )
     return fig
+
+
+def kartu_angka(daftar):
+    """Baris kartu bergradasi. daftar: [(angka, keterangan), ...]"""
+    gaya = ["k-tua", "k-utama", "k-kedua", "k-aksen"]
+    isi = "".join(
+        f'<div class="{gaya[i % 4]}"><div class="angka">{html.escape(str(a))}</div>'
+        f"<div>{html.escape(str(k))}</div></div>"
+        for i, (a, k) in enumerate(daftar)
+    )
+    st.markdown(f'<div class="kartu-angka">{isi}</div>', unsafe_allow_html=True)
 
 
 # =============================================================================
@@ -1510,59 +1660,236 @@ IDX_MODEL = ALL_MODEL_NAMES.index(C["model_awal"])
 # =============================================================================
 # BAGIAN 11. HALAMAN 1 - EDA
 # =============================================================================
-def halaman_eda():
-    if C["s_kpi"]:
-        k = st.columns(4)
-        k[0].metric(T("kpi_awal"), f"{df_raw.shape[0]:,}")
-        k[1].metric(T("kpi_bersih"), f"{df_clean.shape[0]:,}")
-        k[2].metric(T("kpi_fitur"), df_clean.shape[1] - 1)
-        wadah_bernama("kpi_utama", k[3]).metric(T("kpi_mean"), f"{df_clean[target_col].mean():,.1f} Kg")
+def halaman_intro():
+    if C["head_show"]:
+        ikon = f'<div class="ikon">{html.escape(C["head_icon"])}</div>' if C["head_icon"].strip() else ""
+        lencana = f'<div class="lencana">{html.escape(T("lencana"))}</div>' if T("lencana").strip() else ""
+        st.markdown(
+            f'<div class="paddy-header">{ikon}<div>{lencana}'
+            f'<div class="judul">{html.escape(T("judul"))}</div>'
+            f'<div class="sub">{html.escape(T("subjudul"))}</div></div></div>',
+            unsafe_allow_html=True,
+        )
+    terbaik = final_comparison.sort_values("R2", ascending=False).iloc[0]
+    kartu_angka(
+        [
+            (f"{len(df_clean):,}", T("kpi_data")),
+            (df_clean.shape[1] - 1, T("kpi_prediktor")),
+            (4, T("kpi_model")),
+            (f"{terbaik['R2']:.4f}", T("kpi_r2", model=terbaik["Model"])),
+        ]
+    )
+    st.subheader(T("latar"))
+    with wadah_bernama("kartu_latar"):
+        st.markdown(T("latar_isi"))
+    kiri, kanan = st.columns(2, gap="medium")
+    with kiri:
+        st.subheader(T("tujuan"))
+        with wadah_bernama("kartu_tujuan"):
+            st.markdown(T("tujuan_isi"))
+    with kanan:
+        st.subheader(T("alur"))
+        with wadah_bernama("kartu_alur"):
+            st.markdown(T("alur_isi"))
+    st.subheader(T("model_judul"))
+    for i, (kol, (nama, isi)) in enumerate(zip(st.columns(4, gap="medium"), INFO_MODEL.items())):
+        with kol, wadah_bernama(f"kartu_kedua_model_{i}"):
+            st.markdown(f"**{nama}**\n\n{isi}")
 
+
+INFO_MODEL = {
+    "LightGBM": "Gabungan banyak pohon keputusan yang dibangun bertahap; tiap pohon memperbaiki kesalahan pohon sebelumnya.",
+    "DKL": "Deep Kernel Learning: jaringan saraf meringkas variabel, lalu Gaussian Process membuat prediksi.",
+    "TabM": "Jaringan saraf untuk data tabel yang meniru banyak model sekaligus dan merata-ratakan prediksinya.",
+    "TabDPT": "Model yang sudah dilatih pada banyak data tabel, lalu memakai data latih sebagai contoh saat memprediksi.",
+}
+
+# Arti variabel: (pola nama kolom, penjelasan). Pola pertama yang cocok dipakai.
+ARTI_VARIABEL = [
+    (r"^hectares", "Luas lahan yang ditanami padi."),
+    (r"^soil", "Jenis tanah pada lahan."),
+    (r"^seedrate", "Jumlah benih yang dipakai."),
+    (r"^lp_main", "Bahan untuk pengolahan lahan utama."),
+    (r"^lp_nurs", "Bahan untuk pengolahan lahan persemaian."),
+    (r"^nursery area", "Luas lahan persemaian. 1 cent sekitar 40,47 m²."),
+    (r"^nursery$", "Cara persemaian bibit."),
+    (r"^dap", "Pupuk DAP (diamonium fosfat) pada hari ke-20."),
+    (r"^weed", "Herbisida thiobencarb untuk gulma pada hari ke-28."),
+    (r"^urea", "Pupuk urea pada hari ke-40."),
+    (r"^potas", "Pupuk kalium (potash) pada hari ke-50."),
+    (r"^micro", "Pupuk unsur mikro pada hari ke-70."),
+    (r"^pest", "Pestisida pada hari ke-60."),
+    (r"rain", "Curah hujan pada periode {periode}."),
+    (r"ai\(", "Air irigasi pada periode {periode}."),
+    (r"^min temp", "Suhu minimum pada periode {periode}."),
+    (r"^max temp", "Suhu maksimum pada periode {periode}."),
+    (r"wind speed", "Kecepatan angin pada periode {periode}."),
+    (r"wind direction", "Arah angin pada periode {periode}."),
+    (r"humidity", "Kelembapan relatif udara pada periode {periode}."),
+]
+
+
+def arti_variabel(col):
+    nama = col.lower()
+    rentang = re.search(r"d(\d+)_d(\d+)", nama) or re.match(r"(\d+)_(\d+)d?", nama)
+    if rentang:
+        periode = f"hari ke-{rentang[1]} sampai ke-{rentang[2]}"
+    else:
+        awal = re.match(r"(\d+)d", nama)
+        periode = f"{awal[1]} hari pertama" if awal else "tanam"
+    arti = next((a for pola, a in ARTI_VARIABEL if re.search(pola, nama)), "Belum ada penjelasan.")
+    return arti.replace("{periode}", periode)
+
+
+def satuan_variabel(col):
+    cocok = re.search(r"\(\s*(?:in\s+)?([^)]+?)\s*\)", col)
+    return "hektar" if col == "Hectares" else (cocok[1] if cocok else None)
+
+
+def halaman_kamus():
+    st.subheader(T("kamus"))
+    st.markdown(T("kamus_ket"))
+    kelompok = {"Target": [target_col]}
+    kelompok.update(kelompokkan_input([c for c in df_clean.columns if c != target_col]))
+    for grup, daftar in kelompok.items():
+        judul = re.sub(r":material/\w+:\s*", "", grup)
+        st.markdown(f'<div class="pita">{html.escape(judul)}</div>', unsafe_allow_html=True)
+        for awal in range(0, len(daftar), 3):
+            for kol, col in zip(st.columns(3, gap="medium"), daftar[awal : awal + 3]):
+                kategorik = isinstance(df_clean[col].dtype, pd.CategoricalDtype)
+                jenis = "kartu_" if kategorik else "kartu_kedua_"
+                with kol, wadah_bernama(jenis + "var_" + clean_col_name(col)):
+                    satuan = satuan_variabel(col)
+                    chip = f'<span class="chip">{"Kategorik" if kategorik else "Numerik"}</span>'
+                    if satuan:
+                        chip += f'<span class="chip">Satuan: {html.escape(satuan)}</span>'
+                    st.markdown(
+                        f'<div class="nama-var">{html.escape(col)}</div>{chip}', unsafe_allow_html=True
+                    )
+                    st.markdown("Total hasil panen padi." if col == target_col else arti_variabel(col))
+                    if kategorik:
+                        hitung = df_clean[col].value_counts()
+                        baris = "\n".join(
+                            f"| {k} | {n:,} | {n / len(df_clean):.1%} |" for k, n in hitung.items() if n
+                        )
+                        st.markdown(f"| Kategori | Jumlah data | % data |\n|---|---|---|\n{baris}")
+                    else:
+                        v = df_clean[col]
+                        st.caption(
+                            f"Rentang {v.min():,.6g} sampai {v.max():,.6g}, "
+                            f"rata-rata {v.mean():,.1f}, median {v.median():,.6g}."
+                        )
+
+
+def halaman_dashboard():
+    st.subheader(T("dash"))
+    num_cols = df_clean.select_dtypes(include="number").columns.tolist()
+    cat_cols = df_clean.select_dtypes(include="category").columns.tolist()
+    data = df_clean
+    with wadah_bernama("kartu_filter"):
+        k = st.columns(3, gap="medium")
+        v_num = k[0].selectbox("Variabel numerik:", num_cols, index=num_cols.index(target_col), key="f_num")
+        bins = k[1].slider("Jumlah bins:", 5, 100, C["g_bins"], key="f_bins")
+        v_cat = k[2].selectbox(T("pilih_kat") or "Variabel kategorik:", cat_cols, key="f_cat")
+        k = st.columns(3, gap="medium")
+        tanah = "Soil Types" if "Soil Types" in cat_cols else cat_cols[0]
+        saring = k[0].selectbox(
+            f"Filter {tanah}:", ["Semua"] + df_clean[tanah].cat.categories.tolist(), key="f_saring"
+        )
+        v_x = k[1].selectbox("Grafik sebar, sumbu X:", num_cols, key="f_x")
+        v_y = k[2].selectbox("Grafik sebar, sumbu Y:", num_cols, index=num_cols.index(target_col), key="f_y")
+    if saring != "Semua":
+        data = df_clean[df_clean[tanah] == saring]
+
+    if C["s_kpi"]:
+        kartu_angka(
+            [
+                (f"{len(data):,}", T("kpi_jumlah")),
+                (f"{data[target_col].mean():,.0f}", T("kpi_rata")),
+                (f"{data['Hectares'].mean():,.2f}", T("kpi_luas")),
+                (f"{(data[target_col] / data['Hectares']).mean():,.0f}", T("kpi_perha")),
+            ]
+        )
+
+    if C["s_dist"]:
+        kiri, kanan = st.columns([2, 3], gap="medium")
+        hitung = data[v_cat].value_counts()
+        hitung = hitung[hitung > 0]
+        judul = T("g_komposisi", fitur=v_cat)
+        if len(hitung) <= 5:
+            fig = go.Figure(
+                go.Pie(
+                    labels=hitung.index.astype(str),
+                    values=hitung.values,
+                    hole=0.55,
+                    sort=False,
+                    texttemplate="%{value:,}<br>%{percent}",
+                    marker=dict(
+                        colors=[C[w] for w in ("c_primary", "c_accent", "c_second", "c_neutral", "c_dark")],
+                        line=dict(color=C["c_card"], width=3),
+                    ),
+                )
+            )
+            fig.update_layout(title=judul, legend=dict(orientation="h", y=-0.05, x=0.5, xanchor="center"))
+        else:
+            fig = plot_importance(hitung.index.astype(str), hitung.values, judul, C["c_primary"], ",.0f", "Jumlah data")
+            fig.update_layout(height=450)
+        tampil(fig, kiri, key="dash_komposisi")
+
+        fig = px.histogram(
+            data,
+            x=v_num,
+            nbins=bins,
+            marginal=None if C["g_marginal"] == "tidak ada" else C["g_marginal"],
+            title=T("g_hist", target=v_num),
+            color_discrete_sequence=[warna("w_hist")],
+        )
+        rata = data[v_num].mean()
+        fig.update_traces(marker_line=dict(color=C["c_card"], width=1), selector=dict(type="histogram"))
+        fig.add_vline(
+            x=rata, line_color=C["c_accent"], line_width=2, row=1, col=1,
+            annotation_text=f"Rata-rata {rata:,.1f}", annotation_position="top right",
+        )
+        fig.update_yaxes(title_text="Jumlah data", row=1, col=1)
+        tampil(fig, kanan, key="dash_hist")
+
+    kiri, kanan = st.columns(2, gap="medium")
+    if C["s_dist"]:
+        median = data.groupby(v_cat, observed=True)[v_num].median()
+        buat = px.box if C["g_kategori"] == "Box" else px.violin
+        fig = buat(
+            data,
+            x=v_cat,
+            y=v_num,
+            color=v_cat,
+            title=T("g_box", target=v_num, fitur=v_cat),
+            # kategori dengan median tertinggi disorot warna aksen
+            color_discrete_map={
+                k: C["c_accent"] if k == median.idxmax() else C["c_primary"] for k in median.index
+            },
+        )
+        fig.update_layout(showlegend=False)
+        tampil(fig, kiri, key="dash_box")
+        kiri.caption(f"Warna aksen: median tertinggi ({median.idxmax()}, {median.max():,.1f}).")
+    if C["s_sebar"]:
+        fig = go.Figure(
+            go.Scattergl(
+                x=data[v_x],
+                y=data[v_y],
+                mode="markers",
+                marker=dict(size=C["g_point"], opacity=C["g_opacity"] / 100, color=warna("w_scatter")),
+                hovertemplate=f"{v_x}: %{{x:,}}<br>{v_y}: %{{y:,}}<extra></extra>",
+            )
+        )
+        fig.update_layout(title=T("g_sebar", fitur=v_x, target=v_y), xaxis_title=v_x, yaxis_title=v_y)
+        tampil(fig, kanan, key="dash_sebar")
+        kanan.caption(f"Korelasi Pearson: {data[v_x].corr(data[v_y]):.3f}." if v_x != v_y else "Pilih dua variabel yang berbeda.")
+
+
+def halaman_eda():
     if C["s_pratinjau"]:
         st.subheader(T("pratinjau"))
         st.dataframe(df_clean.head(C["n_rows"]), **LEBAR)
-
-    if C["s_dist"]:
-        kiri, kanan = st.columns(2)
-        with kiri:
-            fig = px.histogram(
-                df_clean,
-                x=target_col,
-                nbins=C["g_bins"],
-                marginal=None if C["g_marginal"] == "tidak ada" else C["g_marginal"],
-                title=T("g_hist", target=target_col),
-                color_discrete_sequence=[warna("w_hist")],
-            )
-            rata = df_clean[target_col].mean()
-            fig.update_traces(marker_line=dict(color=C["c_card"], width=1), selector=dict(type="histogram"))
-            fig.add_vline(
-                x=rata, line_color=C["c_accent"], line_width=2, row=1, col=1,
-                annotation_text=f"Rata-rata {rata:,.0f} Kg", annotation_position="top right",
-            )
-            fig.update_yaxes(title_text="Jumlah data", row=1, col=1)
-            tampil(fig, key="eda_hist", tinggi=500)
-        with kanan:
-            sel = st.selectbox(
-                T("pilih_kat"),
-                df_clean.select_dtypes(include="category").columns.tolist(),
-                key="eda_cat",
-            )
-            median = df_clean.groupby(sel, observed=True)[target_col].median()
-            buat = px.box if C["g_kategori"] == "Box" else px.violin
-            fig = buat(
-                df_clean,
-                x=sel,
-                y=target_col,
-                color=sel,
-                title=T("g_box", target=target_col, fitur=sel),
-                # kategori dengan median tertinggi disorot warna aksen
-                color_discrete_map={
-                    k: C["c_accent"] if k == median.idxmax() else C["c_primary"] for k in median.index
-                },
-            )
-            fig.update_layout(showlegend=False)
-            tampil(fig, key="eda_box", tinggi=420)
-            st.caption(f"Warna aksen: median panen tertinggi ({median.idxmax()}, {median.max():,.0f} Kg).")
 
     if C["s_uji"]:
         st.subheader(T("uji"))
@@ -1583,7 +1910,24 @@ def halaman_eda():
             title=T("g_corr", target=target_col),
         )
         fig.update_layout(coloraxis_showscale=False, yaxis_title=None)
-        tampil(fig, key="eda_corr", tinggi=140 + 20 * len(corr))
+        tampil(fig, key="eda_corr", tinggi=140 + 24 * len(corr))
+
+
+def halaman_export():
+    st.subheader(T("ekspor"))
+    st.markdown(T("ekspor_ket"))
+    berkas = [
+        ("Data bersih", f"{len(df_clean):,} baris setelah pembersihan.", df_clean, "data_bersih.csv"),
+        ("Evaluasi model", "RMSE, MAE, dan R² untuk tujuh skenario.", final_comparison, "evaluasi_model.csv"),
+        ("Uji statistik", "ANOVA, Kruskal-Wallis, dan eta-squared.", compute_cat_stats(df_clean, target_col), "uji_statistik.csv"),
+    ]
+    for i, (kol, (nama, ket, tabel, file)) in enumerate(zip(st.columns(3, gap="medium"), berkas)):
+        with kol, wadah_bernama(f"kartu_ekspor_{i}"):
+            st.markdown(f"**{nama}**\n\n{ket}")
+            st.download_button(
+                ":material/download: Unduh CSV", tabel.to_csv(index=False).encode("utf-8-sig"),
+                file, "text/csv", key=f"btn_ekspor_{i}",
+            )
 
 
 # =============================================================================
@@ -1591,13 +1935,12 @@ def halaman_eda():
 # =============================================================================
 def halaman_model():
     if C["s_juara"]:
-        for i, (kol, (m, naik, fmt)) in enumerate(
-            zip(st.columns(3), [("RMSE", True, ",.0f"), ("MAE", True, ",.0f"), ("R2", False, ".4f")])
-        ):
+        kartu = []
+        for m, naik, fmt in [("RMSE", True, ",.0f"), ("MAE", True, ",.0f"), ("R2", False, ".4f")]:
             juara = final_comparison.sort_values(m, ascending=naik).iloc[0]
             satuan = "" if m == "R2" else " Kg"
-            wadah = wadah_bernama("kpi_utama", kol) if i == 0 else kol
-            wadah.metric(f"{T('juara_' + m.lower())} ({juara[m]:{fmt}}{satuan})", juara["Model"])
+            kartu.append((juara["Model"], f"{T('juara_' + m.lower())} ({juara[m]:{fmt}}{satuan})"))
+        kartu_angka(kartu)
 
     if C["s_banding"]:
         st.subheader(T("banding"))
@@ -1642,10 +1985,13 @@ def halaman_model():
         y_pred = prediksi_uji(nama, pipe_res, lgbm_models)
 
     label_src = "Notebook" if (HASIL.get("predictions") and nama in HASIL["predictions"]) else "Live Run"
-    m = st.columns(3)
-    m[0].metric(f"RMSE ({label_src})", f"{np.sqrt(mean_squared_error(y_true, y_pred)):,.2f} Kg")
-    m[1].metric(f"MAE ({label_src})", f"{mean_absolute_error(y_true, y_pred):,.2f} Kg")
-    m[2].metric(f"R² ({label_src})", f"{r2_score(y_true, y_pred):.4f}")
+    kartu_angka(
+        [
+            (f"{np.sqrt(mean_squared_error(y_true, y_pred)):,.2f} Kg", f"RMSE ({label_src})"),
+            (f"{mean_absolute_error(y_true, y_pred):,.2f} Kg", f"MAE ({label_src})"),
+            (f"{r2_score(y_true, y_pred):.4f}", f"R² ({label_src})"),
+        ]
+    )
 
     kiri, kanan = st.columns(2)
     fig = px.scatter(
@@ -1705,10 +2051,13 @@ def halaman_shap():
     kg_skala = res["shap"][kolom_skala].sum(axis=1).abs().mean()
 
     if C["s_shap_kpi"]:
-        k = st.columns(3)
-        k[0].metric(f"{T('shap_kpi1')} (±{grp.iloc[0]:,.0f} Kg)", grp.index[0].split(" (")[0])
-        k[1].metric(f"{T('shap_kpi2')} (±{grp.iloc[1]:,.0f} Kg)", grp.index[1].split(" (")[0])
-        k[2].metric(f"{T('shap_kpi3')} (±{other.loc[0, COL_IMP]:,.0f} Kg)", other.loc[0, "Fitur"])
+        kartu_angka(
+            [
+                (grp.index[0].split(" (")[0], f"{T('shap_kpi1')} (±{grp.iloc[0]:,.0f} Kg)"),
+                (grp.index[1].split(" (")[0], f"{T('shap_kpi2')} (±{grp.iloc[1]:,.0f} Kg)"),
+                (other.loc[0, "Fitur"], f"{T('shap_kpi3')} (±{other.loc[0, COL_IMP]:,.0f} Kg)"),
+            ]
+        )
 
     if C["s_shap_grup"]:
         st.subheader(T("shap_grup"))
@@ -1886,29 +2235,31 @@ def tampil_hasil_simulasi(nama, y_hat, hektar):
 
 def halaman_simulasi():
     st.subheader(T("sim"))
-    st.markdown(f"**{T('sim_1')}**")
-    nama = st.selectbox("Model (Pipeline Grouped PCA):", ALL_MODEL_NAMES, index=IDX_MODEL, key="pred_mdl")
-
-    st.markdown(f"**{T('sim_2')}**")
-    st.caption(T("sim_ket"))
     masukan = {}
-    kelompok = kelompokkan_input([c for c in df_clean.columns if c != target_col])
-    for tab, daftar in zip(st.tabs(list(kelompok)), kelompok.values()):
-        kolom = tab.columns(C["n_cols"])
-        for i, col in enumerate(daftar):
-            cl = clean_col_name(col)
-            with kolom[i % C["n_cols"]]:
-                if isinstance(df_clean[col].dtype, pd.CategoricalDtype):
-                    opsi = df_clean[col].cat.categories.tolist()
-                    modus = df_clean[col].mode()[0]
-                    masukan[cl] = st.selectbox(col, opsi, index=opsi.index(modus), key=f"inp_{cl}")
-                else:
-                    masukan[cl] = st.number_input(
-                        col, value=float(df_clean[col].median()), key=f"inp_{cl}"
-                    )
+    with wadah_bernama("kartu_form"):
+        st.markdown(f"**{T('sim_1')}**")
+        nama = st.selectbox("Model (Pipeline Grouped PCA):", ALL_MODEL_NAMES, index=IDX_MODEL, key="pred_mdl")
 
-    st.markdown(f"**{T('sim_3')}**")
-    if st.button(T("sim_tombol"), type="primary", key="btn_sim"):
+        st.markdown(f"**{T('sim_2')}**")
+        st.caption(T("sim_ket"))
+        kelompok = kelompokkan_input([c for c in df_clean.columns if c != target_col])
+        for tab, daftar in zip(st.tabs(list(kelompok)), kelompok.values()):
+            kolom = tab.columns(C["n_cols"])
+            for i, col in enumerate(daftar):
+                cl = clean_col_name(col)
+                with kolom[i % C["n_cols"]]:
+                    if isinstance(df_clean[col].dtype, pd.CategoricalDtype):
+                        opsi = df_clean[col].cat.categories.tolist()
+                        modus = df_clean[col].mode()[0]
+                        masukan[cl] = st.selectbox(col, opsi, index=opsi.index(modus), key=f"inp_{cl}")
+                    else:
+                        masukan[cl] = st.number_input(
+                            col, value=float(df_clean[col].median()), key=f"inp_{cl}"
+                        )
+
+        st.markdown(f"**{T('sim_3')}**")
+        jalankan = st.button(T("sim_tombol"), type="primary", key="btn_sim")
+    if jalankan:
         with st.spinner(f"Menghitung prediksi dengan {nama}..."):
             f = make_batch_predictor(nama, pipe_res, lgbm_models)
             y_hat = float(f(pd.DataFrame([masukan]))[0])
@@ -2020,33 +2371,43 @@ def halaman_kustomisasi():
 # BAGIAN 16. SIDEBAR, HEADER, DAN NAVIGASI
 # =============================================================================
 HALAMAN = {
+    "intro": halaman_intro,
+    "kamus": halaman_kamus,
+    "dash": halaman_dashboard,
     "eda": halaman_eda,
     "model": halaman_model,
     "shap": halaman_shap,
     "sim": halaman_simulasi,
+    "export": halaman_export,
 }
 menu_aktif = [k for k in HALAMAN if C["p_" + k]]
 if TAMPILKAN_HALAMAN_KUSTOMISASI:
     HALAMAN["custom"] = halaman_kustomisasi
     menu_aktif.append("custom")
-menu_aktif = menu_aktif or ["eda"]
+menu_aktif = menu_aktif or ["intro"]
 
-with st.sidebar:
+
+def pilih_menu(**kw):
+    pilihan = st.session_state.get("menu")
+    st.session_state["menu"] = pilihan if pilihan in menu_aktif else menu_aktif[0]
+    return st.radio(
+        "Pilih Halaman:",
+        menu_aktif,
+        key="menu",
+        format_func=lambda k: T("menu_" + k) or k,
+        label_visibility="collapsed",
+        **kw,
+    )
+
+
+def isi_sidebar():
     if C["side_img_show"] and C["side_img"].strip():
         try:
             st.image(C["side_img"].strip(), caption=T("side_caption") or None, **LEBAR)
         except Exception:
             st.caption("Gambar sidebar tidak ditemukan. Periksa URL atau nama filenya.")
     st.markdown(f"### {T('side_menu')}")
-    pilihan = st.session_state.get("menu")
-    st.session_state["menu"] = pilihan if pilihan in menu_aktif else menu_aktif[0]
-    menu = st.radio(
-        "Pilih Halaman:",
-        menu_aktif,
-        key="menu",
-        format_func=lambda k: T("menu_" + k) or k,
-        label_visibility="collapsed",
-    )
+    menu = pilih_menu()
     if C["side_info_show"]:
         st.markdown("---")
         status_json = "Aktif (hasil_notebook.json)" if HASIL else "Bawaan (tanpa JSON)"
@@ -2059,15 +2420,16 @@ with st.sidebar:
             f"- Model: **4 Model (7 Skenario)**\n"
             f"- Sumber hasil: **{status_json}**"
         )
+    return menu
 
-if C["head_show"]:
-    st.markdown(
-        '<div class="paddy-header">'
-        + (f'<div class="ikon">{html.escape(C["head_icon"])}</div>' if C["head_icon"].strip() else "")
-        + f'<div><div class="judul">{html.escape(T("judul"))}</div>'
-        f'<div class="sub">{html.escape(T("subjudul"))}</div></div></div>',
-        unsafe_allow_html=True,
-    )
+
+if C["nav"] == "Atas":
+    with wadah_bernama("navbar"):
+        st.markdown(f'<div class="navbar-merek">{html.escape(T("merek"))}</div>', unsafe_allow_html=True)
+        menu = pilih_menu(horizontal=True)
+else:
+    with st.sidebar:
+        menu = isi_sidebar()
 
 HALAMAN[menu]()
 
