@@ -2,7 +2,7 @@
 # Menjaga tabel & input tetap terang walau perangkat memakai mode gelap.
 [theme]
 base = "light"
-primaryColor = "#1B8354"
+primaryColor = "#2F7D32"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F3F7F5"
-textColor = "#22332D"
+secondaryBackgroundColor = "#F8F9EC"
+textColor = "#24331F"
