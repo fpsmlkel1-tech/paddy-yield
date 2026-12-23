@@ -802,6 +802,71 @@ def buat_css():
         .kartu-angka { gap: 14px; }
     }
 
+    /* Panel isian gelap: form simulasi & filter dashboard */
+    .st-key-kartu_form, .st-key-kartu_filter {
+        --neon: color-mix(in srgb, var(--second) 62%, #FFFFFF);
+        --isian: color-mix(in srgb, var(--dark) 78%, #000000);
+        --tepi: color-mix(in srgb, var(--neon) 42%, transparent);
+        background:
+            radial-gradient(circle at 94% 0%, color-mix(in srgb, var(--primary) 50%, transparent), transparent 46%),
+            var(--dark);
+        border: 1px solid var(--tepi); border-top: 6px solid var(--second);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--second) 12%, transparent), var(--shadow);
+    }
+    .stApp :is(.st-key-kartu_form, .st-key-kartu_filter) :is(label, label p, [data-testid="stMarkdownContainer"] p) {
+        color: #FFFFFF !important;
+    }
+    .stApp [data-testid="stMain"] :is(.st-key-kartu_form, .st-key-kartu_filter) [data-testid="stCaptionContainer"] p {
+        color: color-mix(in srgb, var(--neon) 72%, #FFFFFF) !important;
+    }
+    .stApp :is(.st-key-kartu_form, .st-key-kartu_filter) :is(
+        [data-testid="stNumberInputContainer"], [data-testid="stSelectbox"] div[role="group"],
+        div[data-baseweb="select"] > div
+    ) {
+        background: var(--isian) !important; border: 1px solid var(--tepi) !important;
+        border-radius: 10px; overflow: hidden;
+    }
+    .stApp :is(.st-key-kartu_form, .st-key-kartu_filter) :is(
+        [data-testid="stNumberInputContainer"], [data-testid="stSelectbox"] div[role="group"],
+        div[data-baseweb="select"] > div
+    ):is(:hover, :focus-within) {
+        border-color: var(--neon) !important;
+        box-shadow: 0 0 12px color-mix(in srgb, var(--second) 70%, transparent);
+    }
+    .stApp :is(.st-key-kartu_form, .st-key-kartu_filter) [data-testid="stNumberInputContainer"] div {
+        background: transparent !important; border-color: transparent !important;
+    }
+    .stApp :is(.st-key-kartu_form, .st-key-kartu_filter) :is(input[type="text"], input[type="number"], input) {
+        background: transparent !important; color: #FFFFFF !important; caret-color: var(--neon);
+    }
+    .stApp :is(.st-key-kartu_form, .st-key-kartu_filter) div[data-baseweb="select"] * { color: #FFFFFF !important; }
+    .stApp :is(.st-key-kartu_form, .st-key-kartu_filter) [data-testid="stSelectbox"] :is(button, svg) {
+        background: transparent !important; color: var(--neon) !important;
+    }
+    .stApp :is(.st-key-kartu_form, .st-key-kartu_filter) [data-testid="stNumberInputContainer"] button {
+        background: color-mix(in srgb, var(--second) 26%, transparent) !important; color: #FFFFFF !important;
+        border-left: 1px solid var(--tepi) !important;
+    }
+    .stApp :is(.st-key-kartu_form, .st-key-kartu_filter) [data-testid="stNumberInputContainer"] button:hover {
+        background: var(--second) !important;
+    }
+    .stApp .st-key-kartu_form [role="tab"] p { color: rgba(255,255,255,.78) !important; }
+    .stApp .st-key-kartu_form [role="tab"][aria-selected="true"] p { color: var(--neon) !important; }
+    .stApp .st-key-kartu_form :is(.react-aria-SelectionIndicator, [data-baseweb="tab-highlight"]) {
+        background-color: var(--neon) !important; box-shadow: 0 0 10px var(--second);
+    }
+    .stApp .st-key-kartu_filter [data-testid="stSliderThumbValue"] p { color: var(--neon) !important; }
+    .stApp .st-key-kartu_filter [data-testid="stSlider"] :is(
+        div[data-rac]:has(> div > input[type="range"]), [role="slider"]
+    ) { background-color: var(--neon) !important; box-shadow: 0 0 10px var(--second); }
+    .stApp .st-key-kartu_filter [data-testid="stSlider"] div[data-rac][data-orientation] > div:first-child:not([data-rac]) {
+        background: var(--tepi) !important;
+    }
+    .stApp .st-key-kartu_form div.stButton button[kind="primary"] {
+        background: linear-gradient(90deg, var(--primary), var(--second)); border-color: var(--neon);
+        box-shadow: 0 0 16px color-mix(in srgb, var(--second) 60%, transparent);
+    }
+
     /* Tabel panel gelap */
     .tabel {
         --neon: color-mix(in srgb, var(--second) 62%, #FFFFFF);
