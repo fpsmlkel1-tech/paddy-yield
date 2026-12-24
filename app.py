@@ -319,7 +319,8 @@ TEKS = {
         "sim": "Simulasi Prediksi Hasil Panen Padi (Kg)",
         "sim_1": "Langkah 1: Pilih Model Prediksi",
         "sim_2": "Langkah 2: Masukkan Nilai Variabel Prediktor",
-        "sim_ket": "Nilai awal: median (numerik) dan modus (kategorikal).",
+        "sim_ket": "Nilai awal: median (numerik) dan modus (kategorikal). "
+        "Nilai numerik dibatasi sesuai minimum dan maksimum yang ada di data.",
         "sim_3": "Langkah 3: Jalankan Prediksi",
         "sim_tombol": ":material/calculate: Prediksi hasil panen",
         "sim_hasil": "Perkiraan total hasil panen ({model})",
@@ -2505,6 +2506,42 @@ def kelompokkan_input(kolom):
     return {n: isi for n, isi in hasil.items() if isi}
 
 
+def batas_numerik(col):
+    """Batas isian dari data bersih: (minimum, maksimum, langkah tombol +/-)."""
+    nilai = np.sort(df_clean[col].dropna().unique())
+    langkah = float(np.diff(nilai).min()) if len(nilai) > 1 else 1.0
+    return float(nilai[0]), float(nilai[-1]), round(langkah, 4)
+
+
+def jaga_batas(kunci, lo, hi):
+    """Dipanggil saat isian berubah: nilai di luar batas diubah ke batas terdekat.
+
+    min_value/max_value bawaan Streamlit tidak dipakai karena angka yang ditolak tetap
+    tampil di kotak, sementara prediksi diam-diam memakai nilai sebelumnya.
+    """
+    nilai = st.session_state[kunci]
+    st.session_state.pop(f"pesan_{kunci}", None)
+    if not lo <= nilai <= hi:
+        st.session_state[kunci] = min(max(nilai, lo), hi)
+        st.session_state[f"pesan_{kunci}"] = f"{nilai:,.6g} di luar batas, diubah ke {st.session_state[kunci]:,.6g}"
+
+
+def input_tak_sebanding(masukan):
+    """Input pertanian yang takaran per hektarnya di luar takaran pada data."""
+    hektar, hasil = masukan["Hectares"], []
+    agronomi = pipe_res["loadings_agro"]["Fitur Asli"].tolist()
+    for col in df_clean.columns:
+        cl = clean_col_name(col)
+        if cl not in agronomi:
+            continue
+        per_ha = df_clean[col] / df_clean["Hectares"]
+        lo, hi = per_ha.min() * hektar, per_ha.max() * hektar
+        if not lo - 0.011 <= masukan[cl] <= hi + 0.011:  # toleransi pembulatan 2 desimal
+            seharusnya = f"{lo:,.6g}" if hi - lo < 0.011 else f"{lo:,.6g} sampai {hi:,.6g}"
+            hasil.append(f"{col}: diisi {masukan[cl]:,.6g}, pada data {seharusnya}")
+    return hasil
+
+
 def tampil_hasil_simulasi(nama, y_hat, hektar):
     """Kartu hasil: total Kg, setara Kg/Ha, dan posisinya terhadap data yang ada."""
     panen = df_clean[target_col].dropna()
@@ -2558,9 +2595,16 @@ def halaman_simulasi():
                         modus = df_clean[col].mode()[0]
                         masukan[cl] = st.selectbox(col, opsi, index=opsi.index(modus), key=f"inp_{cl}")
                     else:
+                        lo, hi, langkah = batas_numerik(col)
+                        kunci = f"inp_{cl}"
+                        if kunci not in st.session_state:  # isian awal: median
+                            st.session_state[kunci] = float(df_clean[col].median())
+                            st.session_state.pop(f"pesan_{kunci}", None)
                         masukan[cl] = st.number_input(
-                            col, value=float(df_clean[col].median()), key=f"inp_{cl}"
+                            col, step=langkah, key=kunci, on_change=jaga_batas, args=(kunci, lo, hi)
                         )
+                        pesan = st.session_state.get(f"pesan_{kunci}")
+                        st.caption(f"Batas: {lo:,.6g} sampai {hi:,.6g}" + (f". **:orange[{pesan}]**" if pesan else ""))
 
         st.markdown(f"**{T('sim_3')}**")
         jalankan = st.button(T("sim_tombol"), type="primary", key="btn_sim")
@@ -2574,6 +2618,12 @@ def halaman_simulasi():
         catatan[f"Prediksi {target_col}"] = round(y_hat, 2)
         riwayat.append(catatan)
         tampil_hasil_simulasi(nama, y_hat, masukan.get("Hectares", 0))
+        janggal = input_tak_sebanding(masukan)
+        if janggal:
+            st.warning(
+                f"**Kombinasi ini tidak ada di data untuk lahan {masukan['Hectares']:g} hektar**, "
+                "jadi prediksinya kurang bisa diandalkan:\n\n" + "\n".join(f"- {j}" for j in janggal)
+            )
         st.caption(f"Tersimpan sebagai Simulasi {len(riwayat)}. Semua hasil simulasi bisa diunduh di menu Export.")
 
 
