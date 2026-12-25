@@ -309,6 +309,11 @@ TEKS = {
         "shap_tab2": "Di luar skala lahan",
         "g_top": "Prediktor Teratas",
         "g_bee": "Arah Pengaruh (1 titik = 1 data uji)",
+        "shap_air": "Rincian satu prediksi (waterfall)",
+        "shap_air_ket": "Mulai dari rata-rata prediksi, tiap batang menambah atau mengurangi Kg sampai "
+        "ke prediksi akhir data yang dipilih.",
+        "shap_air_pilih": "Pilih data uji:",
+        "g_air": "Waterfall Data Uji ke-{nomor} — {model}",
         "shap_inter": "Interpretasi",
         "shap_telusur": "Telusuri satu prediktor",
         "shap_telusur_pilih": "Pilih prediktor:",
@@ -361,6 +366,7 @@ SEKSI = {
         "s_shap_kpi": "Kartu ringkasan",
         "s_shap_grup": "Grafik kelompok",
         "s_shap_fitur": "Grafik per prediktor",
+        "s_shap_air": "Waterfall satu prediksi",
         "s_shap_inter": "Interpretasi",
         "s_shap_telusur": "Telusur prediktor",
         "s_shap_tabel": "Tabel lengkap",
@@ -1102,6 +1108,64 @@ def plot_beeswarm(res, feat, title):
         legend=dict(orientation="h", y=-0.22 if len(order) < 12 else -0.16),
         xaxis_title="← turun | SHAP (Kg) | naik →",
         yaxis=dict(tickvals=list(range(len(order))), ticktext=order["Fitur"].tolist()),
+    )
+    return fig
+
+
+def plot_waterfall(res, i, label_map, n_top, title):
+    """Waterfall SHAP satu data: dari rata-rata prediksi (bawah) ke prediksi akhir (atas)."""
+    s = res["shap"].iloc[i]
+    urut = s.abs().sort_values(ascending=False).index
+    utama, sisa = urut[:n_top], urut[n_top:]
+
+    def isi(c):
+        v = res["X"][c].iloc[i]
+        return v if isinstance(v, str) else f"{v:,.6g}"
+
+    nama = [f"{label_map.get(c, c)} = {isi(c)}" for c in utama]
+    nilai = [float(s[c]) for c in utama]
+    if len(sisa):
+        nama.append(f"{len(sisa)} fitur lainnya")
+        nilai.append(float(s[sisa].sum()))
+    nama, nilai = nama[::-1], nilai[::-1]  # pengaruh terbesar di atas
+    jalur = res["base"] + np.concatenate([[0], np.cumsum(nilai)])
+    lo, hi = jalur.min(), jalur.max()
+    ruang = max(hi - lo, 1) * 0.16  # tempat untuk angka di ujung batang
+    fig = go.Figure(
+        go.Waterfall(
+            orientation="h",
+            base=res["base"],
+            x=nilai,
+            y=nama,
+            measure=["relative"] * len(nilai),
+            text=[f"{v:+,.0f}" for v in nilai] if C["g_label"] else None,
+            textposition="outside",
+            cliponaxis=False,
+            increasing_marker_color=GW("c_primary"),
+            decreasing_marker_color=GW("c_negative"),
+            connector_line=dict(color=GW("c_border"), width=1),
+            customdata=jalur[1:],
+            hovertemplate="%{y}<br>SHAP: %{text} Kg<br>Prediksi menjadi %{customdata:,.0f} Kg<extra></extra>"
+            if C["g_label"]
+            else "%{y}<br>Prediksi menjadi %{customdata:,.0f} Kg<extra></extra>",
+        )
+    )
+    for x, teks, warna_garis, posisi in [
+        (jalur[0], f"Rata-rata prediksi {jalur[0]:,.0f} Kg", GW("c_text"), -0.95),
+        (jalur[-1], f"Prediksi {jalur[-1]:,.0f} Kg", GW("c_accent"), len(nama) - 0.05),
+    ]:
+        fig.add_vline(x=x, line_color=warna_garis, line_width=1.5, line_dash="dot")
+        fig.add_annotation(
+            x=x, y=posisi, text=f"<b>{teks}</b>", showarrow=False, font_color=warna_garis,
+            xanchor="left" if x < (lo + hi) / 2 else "right", xshift=6 if x < (lo + hi) / 2 else -6,
+        )
+    fig.update_layout(
+        title=title,
+        height=190 + 32 * len(nama),
+        showlegend=False,
+        waterfallgap=0.3,
+        xaxis=dict(title="Prediksi panen (Kg)", range=[lo - ruang, hi + ruang]),
+        yaxis_range=[-1.5, len(nama) + 0.4],
     )
     return fig
 
@@ -2374,6 +2438,24 @@ def halaman_shap():
                     key=f"shap_bar_{i}",
                 )
                 tampil(plot_beeswarm(res, top, T("g_bee")), b, key=f"shap_bee_{i}")
+
+    if C["s_shap_air"]:
+        st.subheader(T("shap_air"))
+        st.markdown(T("shap_air_ket"))
+        aktual = pipe_res["y_test"].to_numpy()
+        prediksi = res["base"] + res["shap"].sum(axis=1)
+        with wadah_bernama("kartu_pilih_air"):
+            i = st.selectbox(
+                T("shap_air_pilih"),
+                range(len(res["X"])),
+                format_func=lambda k: f"Data uji ke-{k + 1} ({res['X']['Hectares'].iloc[k]:g} hektar)",
+                key="shap_air_idx",
+            )
+        tampil(plot_waterfall(res, i, label_map, C["n_top"], T("g_air", nomor=i + 1, model=nama)), key="shap_air_fig")
+        st.caption(
+            f"Hijau menaikkan prediksi, merah menurunkan. Prediksi {prediksi.iloc[i]:,.0f} Kg, "
+            f"panen aktual {aktual[i]:,.0f} Kg (selisih {abs(prediksi.iloc[i] - aktual[i]):,.0f} Kg)."
+        )
 
     if C["s_shap_inter"]:
         st.subheader(T("shap_inter"))
