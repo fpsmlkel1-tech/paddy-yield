@@ -209,14 +209,14 @@ TEKS = {
         "side_info": "Info dataset",
         "merek": "Prediksi Hasil Panen Padi",
         "lencana": "Analisis data produksi padi",
-        "menu_intro": "Introduction",
+        "menu_intro": "Pengantar",
         "menu_kamus": "Kamus Variabel",
-        "menu_dash": "Data Exploration",
-        "menu_export": "Export",
-        "menu_eda": "Data Analysis",
+        "menu_dash": "Eksplorasi Data",
+        "menu_export": "Ekspor",
+        "menu_eda": "Analisis Data",
         "menu_model": "Evaluasi Model",
         "menu_shap": "SHAP",
-        "menu_sim": "ML Prediction",
+        "menu_sim": "Prediksi Panen",
         "footer": "",
     },
     "Introduction": {
@@ -258,11 +258,11 @@ TEKS = {
         "g_sebar": "{fitur} terhadap {target}",
     },
     "Export": {
-        "ekspor": "Export Data dan Hasil",
+        "ekspor": "Ekspor Data dan Hasil",
         "ekspor_ket": "Unduh data dan hasil analisis dalam format CSV.",
         "ekspor_sim": "Hasil Simulasi",
         "ekspor_sim_ket": "Tiap kolom adalah satu simulasi. Riwayat hilang saat halaman dimuat ulang, jadi unduh dulu.",
-        "ekspor_sim_kosong": "Belum ada simulasi. Buka menu **ML Prediction**, isi nilainya, lalu klik "
+        "ekspor_sim_kosong": "Belum ada simulasi. Buka menu **Prediksi Panen**, isi nilainya, lalu klik "
         "**Prediksi hasil panen**. Setiap prediksi otomatis masuk ke sini sebagai kolom baru.",
     },
     "Data Analysis": {
@@ -338,14 +338,14 @@ TEKS = {
 # ---- 1d. Bagian yang bisa ditampilkan/disembunyikan --------------------------
 SEKSI = {
     "Menu": {
-        "p_intro": "Introduction",
+        "p_intro": "Pengantar",
         "p_kamus": "Kamus Variabel",
-        "p_dash": "Data Exploration",
-        "p_export": "Export",
-        "p_eda": "Data Analysis",
+        "p_dash": "Eksplorasi Data",
+        "p_export": "Ekspor",
+        "p_eda": "Analisis Data",
         "p_model": "Evaluasi Model",
         "p_shap": "SHAP",
-        "p_sim": "ML Prediction",
+        "p_sim": "Prediksi Panen",
     },
     "Dashboard": {
         "s_kpi": "Kartu angka",
@@ -2135,7 +2135,7 @@ def kelompok_kamus():
         if name in GRUP_LABEL:
             judul = "Luas lahan" if name == "hectares" else GRUP_LABEL[name].replace(" (PCA)", "")
             hasil[judul] = [nama_asli[c] for c in cols]
-    hasil["Tanah, persemaian & arah angin"] = [nama_asli[c] for c in pipe_res["pca_cat_cols"]]
+    hasil["Kategorikal"] = [nama_asli[c] for c in pipe_res["pca_cat_cols"]]
     return hasil
 
 
@@ -2710,7 +2710,7 @@ IKON_KELOMPOK = {  # ikon tab form; nama kelompoknya sama dengan Kamus Variabel
     "Suhu": "device_thermostat",
     "Kecepatan angin": "air",
     "Kelembapan": "humidity_percentage",
-    "Tanah, persemaian & arah angin": "grass",
+    "Kategorikal": "category",
 }
 
 
@@ -2833,7 +2833,7 @@ def halaman_simulasi():
                 f"**Kombinasi ini tidak ada di data untuk lahan {masukan['Hectares']:g} hektar**, "
                 "jadi prediksinya kurang bisa diandalkan:\n\n" + "\n".join(f"- {j}" for j in janggal)
             )
-        st.caption(f"Tersimpan sebagai Simulasi {len(riwayat)}. Semua hasil simulasi bisa diunduh di menu Export.")
+        st.caption(f"Tersimpan sebagai Simulasi {len(riwayat)}. Semua hasil simulasi bisa diunduh di menu Ekspor.")
 
 
 # =============================================================================
