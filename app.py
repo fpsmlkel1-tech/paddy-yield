@@ -956,6 +956,14 @@ def buat_css():
         border-radius: var(--radius); overflow: hidden;
     }
     div[data-testid="stDataFrame"] { border: 1px solid var(--border); box-shadow: var(--shadow); }
+
+    /* Simbol unduh di pojok kanan atas grafik; menu bawaan Plotly digeser ke kirinya */
+    [class*="st-key-grafik_"] { position: relative; }
+    [class*="st-key-grafik_"] > :has(iframe) {
+        position: absolute; top: 14px; right: 14px; width: auto !important; z-index: 5;
+    }
+    [class*="st-key-grafik_"] iframe { display: block; width: 34px; height: 34px; }
+    [class*="st-key-grafik_"] .modebar-container { transform: translateX(-46px); }
     """
     aturan += """
     /* Kartu yang sebaris dibuat sama tinggi */
@@ -1022,52 +1030,75 @@ def warna_cetak(teks_json):
     return re.sub(r"#[0-9A-Fa-f]{6}\b", lambda m: peta.get(m[0].upper(), m[0]), teks_json)
 
 
-def tombol_unduh(fig, wadah=st, nama_file=None):
-    """Tombol PNG dan JPG. Gambar dibuat di browser, berlatar putih agar siap dipakai di paper."""
+def tombol_unduh(fig, nama_file=None):
+    """Simbol unduh di pojok grafik dengan pilihan PNG atau JPG.
+
+    Gambar dibuat di browser, berlatar putih agar siap dipakai di paper.
+    """
     cetak = go.Figure(fig)
     cetak.update_layout(paper_bgcolor=GW("c_card"), plot_bgcolor=GW("c_card"))
     data = warna_cetak(cetak.to_json()).replace("</", "<\\/")
     nama = re.sub(r"[^A-Za-z0-9]+", "-", nama_file or fig.layout.title.text or "grafik").strip("-").lower()
+    teks, latar = GW("c_dark"), GW("c_card")
+    sorot, tepi = campur(latar, GW("c_primary"), 0.45), campur(latar, GW("c_second"), 0.5)
     kode = f"""
     <style>
-      body {{ margin: 0; display: flex; justify-content: flex-end; align-items: center; gap: 8px;
-              font: 14px Poppins, 'Segoe UI', sans-serif; color: {C["c_text"]}; }}
-      button {{ font: inherit; font-weight: 600; cursor: pointer; padding: 5px 16px; border-radius: 10px;
-                border: 1px solid {C["c_primary"]}; background: {C["c_card"]}; color: {C["c_dark"]}; }}
-      button:hover {{ background: {C["c_primary"]}; color: {teks_di_atas(C["c_primary"])}; }}
-      button:focus-visible {{ outline: 2px solid {C["c_accent"]}; outline-offset: 1px; }}
-      button:disabled {{ opacity: .5; cursor: wait; }}
+      body {{ margin: 0; font: 14px Poppins, 'Segoe UI', sans-serif; overflow: hidden; }}
+      button {{ font: inherit; color: {teks}; background: none; border: 0; cursor: pointer; }}
+      button:focus-visible {{ outline: 2px solid {C["c_accent"]}; outline-offset: -2px; }}
+      #buka {{ position: absolute; top: 0; right: 0; width: 34px; height: 34px; padding: 7px; border-radius: 9px; }}
+      #buka:hover, #buka[aria-expanded=true] {{ background: {sorot}; }}
+      #buka svg {{ display: block; width: 20px; height: 20px; }}
+      #menu {{ position: absolute; top: 40px; right: 0; width: 146px; box-sizing: border-box; padding: 5px;
+               background: {latar}; border: 1px solid {tepi}; border-radius: 12px; }}
+      #menu button {{ display: block; width: 100%; padding: 7px 10px; text-align: left; border-radius: 8px; }}
+      #menu button:hover {{ background: {sorot}; }}
+      #ket {{ color: {teks}; padding: 0 10px; font-size: 12px; }}
+      #ket:not(:empty) {{ padding: 5px 10px; }}
     </style>
-    <span id="ket" role="status">Unduh grafik:</span>
-    <button data-f="png">PNG</button><button data-f="jpeg">JPG</button>
+    <button id="buka" title="Unduh grafik" aria-label="Unduh grafik" aria-haspopup="true" aria-expanded="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+           stroke-linejoin="round"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>
+    </button>
+    <div id="menu" hidden>
+      <button data-f="png">Unduh PNG</button><button data-f="jpeg">Unduh JPG</button>
+      <div id="ket" role="status"></div>
+    </div>
     <script>
       const fig = {data};
-      const tombol = [...document.querySelectorAll("button")], ket = document.getElementById("ket");
+      const buka = document.getElementById("buka"), menu = document.getElementById("menu");
+      const ket = document.getElementById("ket"), pilihan = [...menu.querySelectorAll("button")];
+      const bingkai = window.frameElement;
+      const atur = (tampil) => {{  // bingkai hanya membesar saat menu terbuka agar tidak menutupi grafik
+        menu.hidden = !tampil; buka.setAttribute("aria-expanded", tampil);
+        bingkai.style.width = tampil ? "150px" : "34px";
+        bingkai.style.height = tampil ? (menu.offsetTop + menu.offsetHeight + 2) + "px" : "34px";
+      }};
+      const pesan = (t) => {{ ket.textContent = t; if (!menu.hidden) atur(true); }};
+      buka.onclick = () => {{ pesan(""); atur(menu.hidden); }};
+      window.addEventListener("blur", () => atur(false));
+      document.addEventListener("keydown", e => {{ if (e.key === "Escape") {{ atur(false); buka.focus(); }} }});
       let pustaka;
-      const muat = () => pustaka ??= new Promise((ok, gagal) => {{  // dimuat hanya saat tombol diklik
+      const muat = () => pustaka ??= new Promise((ok, gagal) => {{  // dimuat hanya saat pertama kali mengunduh
         const s = document.createElement("script");
         s.src = "https://cdn.plot.ly/plotly-{get_plotlyjs_version()}.min.js";
         s.onload = ok; s.onerror = () => {{ pustaka = null; gagal(); }};
         document.head.append(s);
       }});
-      tombol.forEach(b => b.onclick = async () => {{
-        tombol.forEach(t => t.disabled = true); ket.textContent = "Menyiapkan...";
+      pilihan.forEach(b => b.onclick = async () => {{
+        pilihan.forEach(t => t.disabled = true); pesan("Menyiapkan...");
         try {{
           await muat();
           const url = await Plotly.toImage(fig, {{format: b.dataset.f, width: 1000, height: fig.layout.height, scale: 3}});
           const a = document.createElement("a");
           a.href = url; a.download = "{nama}." + (b.dataset.f === "png" ? "png" : "jpg");
           document.body.append(a); a.click(); a.remove();
-          ket.textContent = "Unduh grafik:";
-        }} catch (e) {{ ket.textContent = "Gagal, periksa internet lalu coba lagi."; }}
-        tombol.forEach(t => t.disabled = false);
+          pesan(""); atur(false);
+        }} catch (e) {{ pesan("Gagal. Periksa internet, lalu coba lagi."); }}
+        pilihan.forEach(t => t.disabled = false);
       }});
     </script>"""
-    if wadah is st:
-        components.html(kode, height=40)
-    else:
-        with wadah:
-            components.html(kode, height=40)
+    components.html(kode, width=34, height=34)
 
 
 def tampil(fig, wadah=st, key=None, tinggi=450, nama_file=None):
@@ -1100,8 +1131,9 @@ def tampil(fig, wadah=st, key=None, tinggi=450, nama_file=None):
     fig.update_yaxes(showgrid=C["g_grid"] and not mendatar, gridcolor=GW("c_border"), zeroline=False, automargin=True)
     # tombol kamera bawaan disembunyikan: hasilnya PNG transparan dengan teks putih
     pengaturan = {"displaylogo": False, "modeBarButtonsToRemove": ["toImage"]}
-    wadah.plotly_chart(fig, theme=None, key=key, config=pengaturan, **LEBAR)
-    tombol_unduh(fig, wadah, nama_file)
+    with wadah_bernama(f"grafik_{key}", wadah):
+        st.plotly_chart(fig, theme=None, key=key, config=pengaturan, **LEBAR)
+        tombol_unduh(fig, nama_file)
 
 
 def plot_importance(names, values, title, color, fmt=",.0f", satuan="Rata-rata |SHAP| (Kg)", sorot=False):
