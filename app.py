@@ -1,12 +1,7 @@
 # =============================================================================
 # DASHBOARD PREDIKSI HASIL PANEN PADI
-# Jalankan: streamlit run app.py
-# Sertakan .streamlit/config.toml agar tabel & input serasi dengan tema.
 #
 # Warna, ukuran, dan teks diatur di BAGIAN 1 (WARNA, SPEC, TEKS, SEKSI).
-#
-# Agar hasil 100% sama dengan notebook & instan:
-#   Letakkan hasil_notebook.json di folder yang sama dengan app.py.
 # =============================================================================
 import base64
 import html
@@ -237,11 +232,6 @@ TEKS = {
         "- Menjelaskan prediksi model dengan SHAP sampai ke variabel asli.\n"
         "- Menyediakan simulasi hasil panen dari kondisi lahan yang dimasukkan pengguna.",
         "alur": "Alur Analisis",
-        "alur_isi": "1. **Pembersihan data:** hapus duplikat, kolom konstan, serta Agriblock, Variety, dan Trash.\n"
-        "2. **Pembagian data:** 80% data latih dan 20% data uji.\n"
-        "3. **Grouped PCA:** variabel yang sejenis diringkas per kelompok, dipelajari dari data latih saja.\n"
-        "4. **Pelatihan model:** LightGBM, DKL, TabM, dan TabDPT.\n"
-        "5. **Evaluasi dan interpretasi:** RMSE, MAE, R², lalu SHAP.",
         "model_judul": "Model yang Dibandingkan",
     },
     "Kamus Variabel": {
@@ -494,7 +484,7 @@ def buat_css():
     aturan_font = ""
     if font:
         aturan_font += (
-            ".stApp, .stApp p, .stApp li, .paddy-header .sub, .hasil, .hasil div, .kartu-angka, .kartu-angka div, .lencana, .chip, .nama-var, .pita, .stApp td, .stApp th, .stApp label, .stApp input, .stApp textarea"
+            ".stApp, .stApp p, .stApp li, .alur, .alur :is(div, span, b, em, strong), .paddy-header .sub, .hasil, .hasil div, .kartu-angka, .kartu-angka div, .lencana, .chip, .nama-var, .pita, .stApp td, .stApp th, .stApp label, .stApp input, .stApp textarea"
             f"{{font-family: '{font}', sans-serif !important;}}"
         )
     if font_judul:
@@ -976,11 +966,85 @@ def buat_css():
     .st-key-hal_intro [class*="st-key-kartu_"] { padding: 18px 26px 20px; }
     .st-key-hal_intro [class*="st-key-kartu_"] :is(p, li) { font-size: 15px !important; line-height: 1.6; }
     .st-key-hal_intro [class*="st-key-kartu_"] li { margin-bottom: 4px; }
-    .st-key-hal_intro .st-key-kartu_tujuan li { margin-bottom: 14px; }
     .st-key-hal_intro [class*="st-key-kartu_kedua"] p { margin-bottom: 6px; }
     .st-key-hal_intro [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { height: 100%; gap: 14px; }
     .st-key-hal_intro [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > :last-child,
     .st-key-hal_intro [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > :last-child > [class*="st-key-kartu_"] { flex-grow: 1; }
+    /* Diagram alur analisis */
+    .alur { --panah: var(--dark); font-size: 13px; line-height: 1.4; color: var(--text); }
+    .alur .baris { display: grid; gap: 34px; }
+    .alur .b1 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .alur .b3 { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); }
+    .alur .langkah {
+        position: relative; display: flex; flex-direction: column; background: var(--card);
+        border: 2px solid var(--w); border-radius: 14px; box-shadow: var(--shadow);
+    }
+    .alur .kepala {
+        display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--w); color: var(--tw);
+        border-radius: 10px 10px 0 0; font-size: 15px; font-weight: 600;
+    }
+    .alur .kepala b {
+        flex: none; width: 27px; height: 27px; line-height: 27px; text-align: center; border-radius: 50%;
+        background: #FFFFFF; color: var(--dark); font-size: 14px;
+    }
+    .alur .kepala em { margin-left: auto; font-size: 13px; font-weight: 400; }
+    .alur .isi { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 7px; padding: 12px; }
+    .alur .kotak {
+        flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        text-align: center; padding: 6px 8px; border-radius: 8px;
+        background: color-mix(in srgb, var(--w) 10%, var(--card));
+        border: 1px solid color-mix(in srgb, var(--w) 48%, var(--card));
+    }
+    .alur .tebal { background: color-mix(in srgb, var(--w) 26%, var(--card)); }
+    .alur .dua { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .alur img { height: 74px; margin: 2px auto; }
+    .alur .total {
+        align-self: center; padding: 4px 26px; border-radius: 8px; background: var(--w); color: var(--tw); font-weight: 600;
+    }
+    .alur .cabang {
+        height: 16px; margin: -7px 25% 0; border: solid var(--w); border-width: 2px 2px 0; border-radius: 4px 4px 0 0;
+        transform: translateY(9px);
+    }
+    .alur .praproses .isi { flex-direction: row; gap: 34px; padding: 14px; }
+    .alur .tahap { position: relative; flex: 1; display: flex; flex-direction: column; gap: 7px; }
+    .alur .tahap.lebar { flex: 3.4; }
+    .alur .pca { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin-top: 7px; }
+    .alur .pca .kotak { background: var(--card); }
+    .alur :is(.pca, .model) .kotak { padding: 6px 3px; }
+    .alur .model { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+    .alur .model > div { display: flex; flex-direction: column; gap: 7px; }
+    .alur .model .tebal { flex-grow: 0; min-height: 52px; }
+    /* panah ke langkah berikutnya, digambar di celah antarkotak */
+    .alur .langkah + .langkah::before, .alur .tahap + .tahap::before {
+        content: ""; position: absolute; left: -31px; top: calc(50% - 9px); width: 24px; height: 18px; background: var(--panah);
+        clip-path: polygon(0 34%, 52% 34%, 52% 0, 100% 50%, 52% 100%, 52% 66%, 0 66%);
+    }
+    .alur .tahap + .tahap::before { background: var(--w); left: -29px; }
+    .alur .belok { position: relative; height: 36px; margin: 0 12% 0 12%; }
+    .alur .belok::before {
+        content: ""; position: absolute; inset: 4px 0 auto 0; height: 13px; border: solid var(--panah); border-width: 0 4px 4px 0;
+    }
+    .alur .belok::after {
+        content: ""; position: absolute; left: -8px; top: 13px; width: 18px; height: 20px; background: var(--panah);
+        clip-path: polygon(38% 0, 62% 0, 62% 45%, 100% 45%, 50% 100%, 0 45%, 38% 45%);
+    }
+    @media (max-width: 1180px) {  /* layar sempit: langkah berurutan ke bawah */
+        .alur .baris { grid-template-columns: minmax(0, 1fr) !important; }
+        .alur .praproses .isi { flex-direction: column; }
+        .alur .langkah + .langkah::before, .alur .tahap + .tahap::before {
+            left: calc(50% - 12px); top: -27px; transform: rotate(90deg);
+        }
+        .alur .belok { height: 34px; }
+        .alur .belok::before { display: none; }
+        .alur .belok::after { left: calc(50% - 9px); top: 7px; }
+    }
+    @media (max-width: 640px) {
+        .alur .pca, .alur .model { grid-template-columns: 1fr 1fr; }
+        .alur .kepala em { display: none; }
+    }
+    @media (min-width: 900px) {  /* tujuan dua kolom */
+        .st-key-hal_intro .st-key-kartu_tujuan ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; }
+    }
     @media (min-width: 900px) {  /* tiga paragraf latar belakang berdampingan */
         .st-key-kartu_latar [data-testid="stMarkdownContainer"] {
             display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px;
@@ -2085,6 +2149,115 @@ def halaman_intro():
         isi_intro()
 
 
+def html_alur():
+    """Diagram alur analisis 9 langkah. Semua angka dihitung dari data dan pipeline."""
+    n_bersih, n_latih, n_uji = len(df_clean), len(pipe_res["y_train"]), len(pipe_res["y_test"])
+    n_kategori = len(pipe_res["pca_cat_cols"])
+    pca = [
+        (GRUP_LABEL[nama].replace(" (PCA)", ""), len(cols), pipa.named_steps["pca"].n_components_)
+        for nama, pipa, cols in pipe_res["pca_transformer_num"].transformers_
+        if nama in GRUP_LABEL and nama != "hectares"
+    ]
+    # gradasi sawah: hijau tua -> hijau -> menguning -> cokelat tanah
+    d, p, k, a = C["c_dark"], C["c_primary"], C["c_second"], C["c_accent"]
+    warna_langkah = [
+        d, campur(d, p, 0.45), p, campur(p, k, 0.25), campur(p, k, 0.5), k, campur(k, a, 0.5), a, C["c_neutral"],
+    ]
+
+    def kotak(*isi, kelas=""):
+        return "".join(f'<div class="kotak {kelas}">{teks}</div>' for teks in isi)
+
+    def langkah(no, judul, isi, kelas="", catatan=""):
+        w = warna_langkah[no - 1]
+        return (
+            f'<div class="langkah {kelas}" style="--w:{w};--tw:{teks_di_atas(w)}">'
+            f'<div class="kepala"><b>{no}</b><span>{judul}</span><em>{catatan}</em></div>'
+            f'<div class="isi">{isi}</div></div>'
+        )
+
+    def ikon(isi_svg, w):
+        svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" fill="{campur(w, "#FFFFFF", 0.78)}" '
+            f'stroke="{w}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">{isi_svg}</svg>'
+        )
+        return f'<img alt="" src="data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}">'
+
+    tabung = (
+        '<path d="M30 16v48c0 6 13 11 30 11s30-5 30-11V16"/><ellipse cx="60" cy="16" rx="30" ry="11"/>'
+        '<path d="M30 32c0 6 13 11 30 11s30-5 30-11M30 48c0 6 13 11 30 11s30-5 30-11" fill="none"/>'
+    )
+    layar = (
+        '<rect x="14" y="6" width="92" height="68" rx="6"/><path d="M14 20h92"/>'
+        '<path d="M28 62V48M40 62V34M52 62V42" stroke-width="8" stroke-linecap="butt"/>'
+        '<path d="M66 58l10-14 10 6 10-18" fill="none"/>'
+    )
+    baris_1 = (
+        langkah(
+            1, "Pengumpulan Data",
+            ikon(tabung, warna_langkah[0])
+            + kotak(f"UCI Paddy Dataset<br>{df_raw.shape[0]:,} baris, {df_raw.shape[1]} atribut"),
+        )
+        + langkah(
+            2, "Eksplorasi Data",
+            '<div class="dua">'
+            + kotak("Tipe data", "Box plot", "Nilai hilang", "Duplikat", "Korelasi X dan Y", "Korelasi antar-X", "Pie chart", "Histogram")
+            + "</div>",
+        )
+        + langkah(
+            3, "Pembersihan Data",
+            kotak(
+                "Hapus Agriblock, Variety, Trash", f"Hapus {len(df_raw) - n_bersih:,} duplikat",
+                f"{n_bersih:,} baris, {df_clean.shape[1] - 1} prediktor", "Target dalam Kg",
+            ),
+        )
+        + langkah(
+            4, "Pembagian Data",
+            f'<div class="total">{n_bersih:,}</div><div class="cabang"></div><div class="dua">'
+            + kotak(f"Latih (80%)<br>{n_latih:,} baris", f"Uji (20%)<br>{n_uji:,} baris")
+            + "</div>",
+        )
+    )
+    baris_2 = langkah(
+        5, "Praproses",
+        f'<div class="tahap">{kotak("One-hot encoding", "Penskalaan fitur")}</div>'
+        f'<div class="tahap">{kotak("Diagnosis kolinearitas (VIF)")}</div>'
+        '<div class="tahap lebar"><div class="kotak"><strong>Grouped PCA</strong><div class="pca">'
+        + kotak(*[f"{html.escape(nama)}<br>{x} → {y}" for nama, x, y in pca])
+        + "</div></div></div>"
+        + '<div class="tahap">'
+        + kotak(
+            f"Luas lahan<br>+ {sum(y for *_, y in pca)} komponen<br>+ {n_kategori} prediktor kategorikal", kelas="tebal"
+        )
+        + "</div>",
+        kelas="praproses", catatan="Dipelajari dari data latih",
+    )
+    model = [("LightGBM", "boosting"), ("DKL", "kernel, GP"), ("TabM", "neural net"), ("TabDPT", "foundation")]
+    baris_3 = (
+        langkah(
+            6, "Pemodelan",
+            '<div class="model">'
+            + "".join(
+                f'<div>{kotak(f"{nama}<br>({jenis})", kelas="tebal")}'
+                + (kotak("Baseline") if nama == "TabDPT" else kotak("Baseline", "Tuned"))
+                + "</div>"
+                for nama, jenis in model
+            )
+            + "</div>",
+        )
+        + langkah(7, "Evaluasi", kotak("RMSE", "MAE", "R²"))
+        + langkah(
+            8, "SHAP Dua Tingkat",
+            kotak("1. Kontribusi kelompok (PCA)", "2. Fitur asli")
+            + f'<div class="dua">{kotak("Beeswarm", "Waterfall")}</div>',
+        )
+        + langkah(9, "Dashboard", ikon(layar, warna_langkah[8]) + kotak("Dashboard interaktif"))
+    )
+    return (
+        f'<div class="alur"><div class="baris b1">{baris_1}</div><div class="belok"></div>'
+        f'<div class="baris b2">{baris_2}</div><div class="belok"></div><div class="baris b3">{baris_3}</div></div>'
+    )
+
+
 def isi_intro():
     if C["head_show"]:
         ikon = f'<div class="ikon">{html.escape(C["head_icon"])}</div>' if C["head_icon"].strip() else ""
@@ -2107,15 +2280,11 @@ def isi_intro():
     st.subheader(T("latar"))
     with wadah_bernama("kartu_latar"):
         st.markdown(T("latar_isi"))
-    kiri, kanan = st.columns(2, gap="medium")
-    with kiri:
-        st.subheader(T("tujuan"))
-        with wadah_bernama("kartu_tujuan"):
-            st.markdown(T("tujuan_isi"))
-    with kanan:
-        st.subheader(T("alur"))
-        with wadah_bernama("kartu_alur"):
-            st.markdown(T("alur_isi"))
+    st.subheader(T("tujuan"))
+    with wadah_bernama("kartu_tujuan"):
+        st.markdown(T("tujuan_isi"))
+    st.subheader(T("alur"))
+    st.markdown(html_alur(), unsafe_allow_html=True)
     st.subheader(T("model_judul"))
     for i, (kol, (nama, isi)) in enumerate(zip(st.columns(4, gap="medium"), INFO_MODEL.items())):
         with kol, wadah_bernama(f"kartu_kedua_model_{i}"):
