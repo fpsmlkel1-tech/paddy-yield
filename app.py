@@ -23,8 +23,10 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+from plotly.offline import get_plotlyjs_version
 import shap
 import streamlit as st
+import streamlit.components.v1 as components
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -1008,7 +1010,67 @@ st.markdown(f"<style>{buat_css()}</style>", unsafe_allow_html=True)
 # =============================================================================
 # BAGIAN 4. ALAT BANTU GRAFIK
 # =============================================================================
-def tampil(fig, wadah=st, key=None, tinggi=450):
+def warna_cetak(teks_json):
+    """Ganti warna panel gelap pada JSON grafik menjadi warna untuk latar putih."""
+    if C["panel"] == "Terang":
+        return teks_json
+    peta = {GW(k): C[k] for k in ("c_card", "c_dark", "c_text", "c_border", *WARNA_GRAFIK)}
+    for k in WARNA_GRAFIK:  # batang redup hasil campuran dengan warna kartu
+        for t in (0.38, 0.45):
+            peta[campur(GW("c_card"), GW(k), t)] = campur(C["c_card"], C[k], t)
+    peta = {a.upper(): b for a, b in peta.items()}
+    return re.sub(r"#[0-9A-Fa-f]{6}\b", lambda m: peta.get(m[0].upper(), m[0]), teks_json)
+
+
+def tombol_unduh(fig, wadah=st, nama_file=None):
+    """Tombol PNG dan JPG. Gambar dibuat di browser, berlatar putih agar siap dipakai di paper."""
+    cetak = go.Figure(fig)
+    cetak.update_layout(paper_bgcolor=GW("c_card"), plot_bgcolor=GW("c_card"))
+    data = warna_cetak(cetak.to_json()).replace("</", "<\\/")
+    nama = re.sub(r"[^A-Za-z0-9]+", "-", nama_file or fig.layout.title.text or "grafik").strip("-").lower()
+    kode = f"""
+    <style>
+      body {{ margin: 0; display: flex; justify-content: flex-end; align-items: center; gap: 8px;
+              font: 14px Poppins, 'Segoe UI', sans-serif; color: {C["c_text"]}; }}
+      button {{ font: inherit; font-weight: 600; cursor: pointer; padding: 5px 16px; border-radius: 10px;
+                border: 1px solid {C["c_primary"]}; background: {C["c_card"]}; color: {C["c_dark"]}; }}
+      button:hover {{ background: {C["c_primary"]}; color: {teks_di_atas(C["c_primary"])}; }}
+      button:focus-visible {{ outline: 2px solid {C["c_accent"]}; outline-offset: 1px; }}
+      button:disabled {{ opacity: .5; cursor: wait; }}
+    </style>
+    <span id="ket" role="status">Unduh grafik:</span>
+    <button data-f="png">PNG</button><button data-f="jpeg">JPG</button>
+    <script>
+      const fig = {data};
+      const tombol = [...document.querySelectorAll("button")], ket = document.getElementById("ket");
+      let pustaka;
+      const muat = () => pustaka ??= new Promise((ok, gagal) => {{  // dimuat hanya saat tombol diklik
+        const s = document.createElement("script");
+        s.src = "https://cdn.plot.ly/plotly-{get_plotlyjs_version()}.min.js";
+        s.onload = ok; s.onerror = () => {{ pustaka = null; gagal(); }};
+        document.head.append(s);
+      }});
+      tombol.forEach(b => b.onclick = async () => {{
+        tombol.forEach(t => t.disabled = true); ket.textContent = "Menyiapkan...";
+        try {{
+          await muat();
+          const url = await Plotly.toImage(fig, {{format: b.dataset.f, width: 1000, height: fig.layout.height, scale: 3}});
+          const a = document.createElement("a");
+          a.href = url; a.download = "{nama}." + (b.dataset.f === "png" ? "png" : "jpg");
+          document.body.append(a); a.click(); a.remove();
+          ket.textContent = "Unduh grafik:";
+        }} catch (e) {{ ket.textContent = "Gagal, periksa internet lalu coba lagi."; }}
+        tombol.forEach(t => t.disabled = false);
+      }});
+    </script>"""
+    if wadah is st:
+        components.html(kode, height=40)
+    else:
+        with wadah:
+            components.html(kode, height=40)
+
+
+def tampil(fig, wadah=st, key=None, tinggi=450, nama_file=None):
     font = FONT[C["font"]] or "Source Sans Pro"
     fig.update_layout(
         height=int((fig.layout.height or tinggi) * C["g_scale"] / 100),
@@ -1036,7 +1098,10 @@ def tampil(fig, wadah=st, key=None, tinggi=450):
     fig.update_xaxes(showgrid=C["g_grid"], gridcolor=GW("c_border"), zeroline=False, automargin=True)
     mendatar = any(t.type == "bar" and t.orientation == "h" for t in fig.data)
     fig.update_yaxes(showgrid=C["g_grid"] and not mendatar, gridcolor=GW("c_border"), zeroline=False, automargin=True)
-    wadah.plotly_chart(fig, theme=None, key=key, config={"displaylogo": False}, **LEBAR)
+    # tombol kamera bawaan disembunyikan: hasilnya PNG transparan dengan teks putih
+    pengaturan = {"displaylogo": False, "modeBarButtonsToRemove": ["toImage"]}
+    wadah.plotly_chart(fig, theme=None, key=key, config=pengaturan, **LEBAR)
+    tombol_unduh(fig, wadah, nama_file)
 
 
 def plot_importance(names, values, title, color, fmt=",.0f", satuan="Rata-rata |SHAP| (Kg)", sorot=False):
@@ -2426,6 +2491,7 @@ def halaman_shap():
 
     if C["s_shap_fitur"]:
         st.subheader(T("shap_fitur"))
+        bagian = ["semua prediktor", "di luar skala lahan"]
         for i, (tab, data) in enumerate(
             zip(st.tabs([T("shap_tab1") or "1", T("shap_tab2") or "2"]), [feat, other])
         ):
@@ -2436,8 +2502,9 @@ def halaman_shap():
                     plot_importance(top["Fitur"], top[COL_IMP], T("g_top"), warna("w_shap")),
                     a,
                     key=f"shap_bar_{i}",
+                    nama_file=f"importance {nama} {bagian[i]}",
                 )
-                tampil(plot_beeswarm(res, top, T("g_bee")), b, key=f"shap_bee_{i}")
+                tampil(plot_beeswarm(res, top, T("g_bee")), b, key=f"shap_bee_{i}", nama_file=f"beeswarm {nama} {bagian[i]}")
 
     if C["s_shap_air"]:
         st.subheader(T("shap_air"))
