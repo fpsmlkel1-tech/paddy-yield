@@ -282,7 +282,8 @@ TEKS = {
         "g_rmse": "RMSE (Kg), lebih kecil lebih baik",
         "g_mae": "MAE (Kg), lebih kecil lebih baik",
         "g_r2": "R², lebih besar lebih baik",
-        "loading": "Grouped PCA — Loadings PC_Agronomi",
+        "loading": "Grouped PCA — Loadings per Kelompok",
+        "loading_pilih": "Pilih kelompok variabel:",
         "diag": "Diagnostik Prediksi pada Data Uji",
         "diag_pilih": "Pilih Model Diagnostik:",
         "diag_ket": "Jika hasil_notebook.json tersedia, prediksi diambil langsung dari notebook. "
@@ -355,12 +356,12 @@ SEKSI = {
         "s_pratinjau": "Pratinjau data",
         "s_uji": "Tabel uji statistik",
         "s_korelasi": "Grafik korelasi",
+        "s_loading": "Loadings PCA",
     },
     "Evaluasi Model": {
         "s_juara": "Kartu model terbaik",
         "s_banding": "Tabel perbandingan",
         "s_metrik": "Grafik RMSE, MAE, R²",
-        "s_loading": "Loadings PCA",
         "s_diag": "Diagnostik prediksi",
     },
     "Interpretasi SHAP": {
@@ -1318,7 +1319,7 @@ def tabel(df, batang=(), skala=None, fmt=None, nama=None, nomor=False, sorot_bar
             elif c in angka:
                 garis = ""
                 if maks.get(c, 0) > 0 and not pd.isna(v):
-                    garis = f'<i style="width:{min(abs(v) / maks[c], 1) * 100:.1f}%"></i>'
+                    garis = f'<i style="width:calc((100% - 36px) * {min(abs(v) / maks[c], 1):.3f})"></i>'
                 sel.append(f'<td class="n">{format_sel(v, fmt.get(c))}{garis}</td>')
             elif j == 0 and not nomor:
                 sel.append(f'<td class="utama">{html.escape(str(v))}</td>')
@@ -2308,6 +2309,28 @@ def halaman_eda():
         fig.update_layout(coloraxis_showscale=False, yaxis_title=None)
         tampil(fig, key="eda_corr", tinggi=140 + 24 * len(corr))
 
+    if C["s_loading"]:
+        st.subheader(T("loading"))
+        pilihan_pca = {
+            GRUP_LABEL[name].replace(" (PCA)", ""): (pipa.named_steps["pca"], cols)
+            for name, pipa, cols in pipe_res["pca_transformer_num"].transformers_
+            if name in GRUP_LABEL and name != "hectares"
+        }
+        with wadah_bernama("kartu_pilih_loading"):
+            grup = st.selectbox(T("loading_pilih"), list(pilihan_pca), key="loading_grup")
+        pca, cols = pilihan_pca[grup]
+        nama_asli = {clean_col_name(c): c for c in df_clean.columns}
+        porsi = pca.explained_variance_ratio_ * 100
+        kolom_pc = [f"PC{k + 1} ({v:.1f}%)" for k, v in enumerate(porsi)]
+        loading = pd.DataFrame(pca.components_.T, columns=kolom_pc)
+        loading.insert(0, "Fitur Asli", [nama_asli[c] for c in cols])
+        tabel(loading, batang=kolom_pc, fmt=dict.fromkeys(kolom_pc, ".4f"))
+        st.caption(
+            f"Persentase di judul kolom adalah explained variance tiap PC. {len(porsi)} PC pada kelompok "
+            f"{grup} menjelaskan total {porsi.sum():.1f}% variansi. Makin besar nilai mutlak loading, "
+            "makin besar peran fitur itu pada PC tersebut."
+        )
+
 
 def tabel_riwayat():
     """Baris = variabel (x lalu y), kolom = Simulasi 1, Simulasi 2, dan seterusnya."""
@@ -2429,10 +2452,6 @@ def halaman_model():
             kunci = m.lower()
             fig = plot_importance(d["Model"], d[m], T("g_" + kunci), warna("w_" + kunci), fmt, "R²" if m == "R2" else f"{m} (Kg)", sorot=True)
             tampil(fig, kol, key=f"cmp_{kunci}")
-
-    if C["s_loading"]:
-        st.subheader(f"{T('loading')} (Explained Variance: {pipe_res['agro_var_pct']}%)")
-        tabel(pipe_res["loadings_agro"], batang=["Loading PC1"], fmt={"Loading PC1": ".4f"})
 
     if not C["s_diag"]:
         return
