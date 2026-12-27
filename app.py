@@ -26,7 +26,6 @@ import plotly.graph_objects as go
 from plotly.offline import get_plotlyjs_version
 import shap
 import streamlit as st
-import streamlit.components.v1 as components
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -247,7 +246,7 @@ TEKS = {
     },
     "Kamus Variabel": {
         "kamus": "Kamus Variabel dan Arti Kategori",
-        "kamus_ket": "Arti variabel dibaca dari nama kolomnya. Rentang, rata-rata, dan jumlah data dihitung langsung dari data bersih.",
+        "kamus_ket": "Variabel dikelompokkan sesuai Grouped PCA yang dipakai model. Arti variabel dibaca dari nama kolomnya. Rentang, rata-rata, dan jumlah data dihitung langsung dari data bersih.",
     },
     "Dashboard": {
         "dash": "Dashboard Eksplorasi Data",
@@ -1098,7 +1097,12 @@ def tombol_unduh(fig, nama_file=None):
         pilihan.forEach(t => t.disabled = false);
       }});
     </script>"""
-    components.html(kode, width=34, height=34)
+    if hasattr(st, "iframe"):
+        st.iframe(kode, width=34, height=34)
+    else:  # Streamlit versi lama
+        import streamlit.components.v1 as components
+
+        components.html(kode, width=34, height=34)
 
 
 def tampil(fig, wadah=st, key=None, tinggi=450, nama_file=None):
@@ -2119,14 +2123,28 @@ def satuan_variabel(col):
     return "hektar" if col == "Hectares" else (cocok[1] if cocok else None)
 
 
+def kelompok_pca():
+    """Judul kelompok -> nama kolom asli, mengikuti Grouped PCA pada pipeline model."""
+    nama_asli = {clean_col_name(c): c for c in df_clean.columns}
+    hasil = {"Target": [target_col]}
+    for name, pipa, cols in pipe_res["pca_transformer_num"].transformers_:
+        if name not in GRUP_LABEL:
+            continue
+        judul = GRUP_LABEL[name]
+        if name == "hectares":
+            judul += " (tanpa PCA)"
+        else:
+            judul += f": {len(cols)} variabel menjadi {pipa.named_steps['pca'].n_components_} komponen"
+        hasil[judul] = [nama_asli[c] for c in cols]
+    hasil["Kategorikal (tanpa PCA)"] = [nama_asli[c] for c in pipe_res["pca_cat_cols"]]
+    return hasil
+
+
 def halaman_kamus():
     st.subheader(T("kamus"))
     st.markdown(T("kamus_ket"))
-    kelompok = {"Target": [target_col]}
-    kelompok.update(kelompokkan_input([c for c in df_clean.columns if c != target_col]))
-    for grup, daftar in kelompok.items():
-        judul = re.sub(r":material/\w+:\s*", "", grup)
-        st.markdown(f'<div class="pita">{html.escape(judul)}</div>', unsafe_allow_html=True)
+    for grup, daftar in kelompok_pca().items():
+        st.markdown(f'<div class="pita">{html.escape(grup)}</div>', unsafe_allow_html=True)
         for awal in range(0, len(daftar), 3):
             for kol, col in zip(st.columns(3, gap="medium"), daftar[awal : awal + 3]):
                 kategorik = isinstance(df_clean[col].dtype, pd.CategoricalDtype)
