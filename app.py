@@ -1,12 +1,6 @@
 # =============================================================================
 # DASHBOARD PREDIKSI HASIL PANEN PADI
-# Jalankan: streamlit run app.py
-# Sertakan .streamlit/config.toml agar tabel & input serasi dengan tema.
-#
 # Warna, ukuran, dan teks diatur di BAGIAN 1 (WARNA, SPEC, TEKS, SEKSI).
-#
-# Agar hasil 100% sama dengan notebook & instan:
-#   Letakkan hasil_notebook.json di folder yang sama dengan app.py.
 # =============================================================================
 import base64
 import html
