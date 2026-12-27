@@ -961,6 +961,41 @@ def buat_css():
         color: rgba(255,255,255,.62) !important; -webkit-text-fill-color: rgba(255,255,255,.62); opacity: 1;
     }
 
+    /* Menu Pengantar: tata letak ringkas */
+    .st-key-hal_intro { gap: 16px; }
+    .st-key-hal_intro [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+    .st-key-hal_intro [class*="st-key-kartu_"] [data-testid="stMarkdownContainer"] > :last-child { margin-bottom: 0; }
+    .st-key-hal_intro .paddy-header { min-height: 0; padding: 30px 40px; margin-bottom: 0; background-position: 0 0, right 12%; }
+    .st-key-hal_intro .paddy-header .judul { font-size: calc(var(--head-title) * .86); }
+    .st-key-hal_intro .paddy-header .sub { font-size: 16px; margin-top: 8px; }
+    .st-key-hal_intro .lencana { font-size: 14px; padding: 4px 16px; margin-bottom: 12px; }
+    .st-key-hal_intro .kartu-angka { gap: 16px; margin: 0; }
+    .st-key-hal_intro .kartu-angka > div { padding: 13px 16px; }
+    .st-key-hal_intro .kartu-angka .angka { font-size: calc(var(--kpi-size) * .8); }
+    .stApp .st-key-hal_intro h3 { font-size: calc(var(--sub-size) * .76) !important; margin: 10px 0 0 !important; padding: 0 0 0 12px !important; }
+    .st-key-hal_intro [class*="st-key-kartu_"] { padding: 18px 26px 20px; }
+    .st-key-hal_intro [class*="st-key-kartu_"] :is(p, li) { font-size: 15px !important; line-height: 1.6; }
+    .st-key-hal_intro [class*="st-key-kartu_"] li { margin-bottom: 4px; }
+    .st-key-hal_intro .st-key-kartu_tujuan li { margin-bottom: 14px; }
+    .st-key-hal_intro [class*="st-key-kartu_kedua"] p { margin-bottom: 6px; }
+    .st-key-hal_intro [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { height: 100%; gap: 14px; }
+    .st-key-hal_intro [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > :last-child,
+    .st-key-hal_intro [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > :last-child > [class*="st-key-kartu_"] { flex-grow: 1; }
+    @media (min-width: 900px) {  /* tiga paragraf latar belakang berdampingan */
+        .st-key-kartu_latar [data-testid="stMarkdownContainer"] {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 40px;
+        }
+        .st-key-kartu_latar [data-testid="stMarkdownContainer"] p { margin: 0; }
+        .st-key-kartu_latar [data-testid="stMarkdownContainer"] p + p {
+            border-left: 1px solid var(--tepi); padding-left: 40px; margin-left: -20px;
+        }
+    }
+    @media (max-width: 640px) {
+        .st-key-hal_intro .paddy-header { padding: 22px; }
+        .st-key-hal_intro .paddy-header .judul { font-size: calc(var(--head-title) * .66); }
+        .st-key-hal_intro .kartu-angka { grid-template-columns: 1fr 1fr; gap: 10px; }
+    }
+
     /* Tab form turun ke baris berikutnya bila tidak muat, bukan digeser */
     .st-key-kartu_form [role="tablist"] { flex-wrap: wrap; row-gap: 4px; height: auto; }
 
@@ -2046,6 +2081,11 @@ IDX_MODEL = ALL_MODEL_NAMES.index(C["model_awal"])
 # BAGIAN 11. HALAMAN 1 - EDA
 # =============================================================================
 def halaman_intro():
+    with wadah_bernama("hal_intro"):  # tata letak ringkas, diatur di CSS
+        isi_intro()
+
+
+def isi_intro():
     if C["head_show"]:
         ikon = f'<div class="ikon">{html.escape(C["head_icon"])}</div>' if C["head_icon"].strip() else ""
         lencana = f'<div class="lencana">{html.escape(T("lencana"))}</div>' if T("lencana").strip() else ""
