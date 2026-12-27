@@ -211,7 +211,7 @@ TEKS = {
         "lencana": "Analisis data produksi padi",
         "menu_intro": "Introduction",
         "menu_kamus": "Kamus Variabel",
-        "menu_eda": "Data Exploration",
+        "menu_dash": "Data Exploration",
         "menu_export": "Export",
         "menu_eda": "Data Analysis",
         "menu_model": "Evaluasi Model",
@@ -249,7 +249,7 @@ TEKS = {
         "kamus_ket": "Arti variabel dibaca dari nama kolomnya. Rentang, rata-rata, dan jumlah data dihitung langsung dari data bersih.",
     },
     "Dashboard": {
-        "dash": "Dashboard Eksplorasi Data",
+        "dash": "Eksplorasi Data",
         "kpi_jumlah": "Jumlah data",
         "kpi_rata": "Rata-rata panen (Kg)",
         "kpi_luas": "Rata-rata luas lahan (Ha)",
@@ -339,7 +339,7 @@ SEKSI = {
     "Menu": {
         "p_intro": "Introduction",
         "p_kamus": "Kamus Variabel",
-        "p_dash": "Dashboard",
+        "p_dash": "Data Exploration",
         "p_export": "Export",
         "p_eda": "Data Analysis",
         "p_model": "Evaluasi Model",
