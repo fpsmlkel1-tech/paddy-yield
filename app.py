@@ -957,6 +957,9 @@ def buat_css():
     }
     div[data-testid="stDataFrame"] { border: 1px solid var(--border); box-shadow: var(--shadow); }
 
+    /* Tab form turun ke baris berikutnya bila tidak muat, bukan digeser */
+    .st-key-kartu_form [role="tablist"] { flex-wrap: wrap; row-gap: 4px; height: auto; }
+
     /* Simbol unduh di pojok kanan atas grafik; menu bawaan Plotly digeser ke kirinya */
     [class*="st-key-grafik_"] { position: relative; }
     [class*="st-key-grafik_"] > :has(iframe) {
@@ -2700,23 +2703,15 @@ def tulis_interpretasi(nama, feat, other, kg_skala, grp_other, groups, is_scale)
 # =============================================================================
 # BAGIAN 14. HALAMAN 4 - SIMULASI PREDIKSI
 # =============================================================================
-KELOMPOK_INPUT = [  # (nama tab, pola nama kolom); kolom yang tidak cocok masuk "Lainnya"
-    (":material/water_drop: Hujan & irigasi", r"in mm\)"),
-    (":material/device_thermostat: Suhu", r"temp"),
-    (":material/air: Angin", r"wind"),
-    (":material/humidity_percentage: Kelembapan", r"humidity"),
-    (":material/compost: Pupuk & pengendalian", r"^(dap|urea|potas|micro|weed|pest)"),
-    (":material/landscape: Lahan & benih", r"^(hectares|soil|nursery|seedrate|lp_)"),
-]
-URUTAN_TAB = [5, 4, 0, 1, 2, 3]
-
-
-def kelompokkan_input(kolom):
-    hasil = {KELOMPOK_INPUT[i][0]: [] for i in URUTAN_TAB}
-    for c in kolom:
-        nama = next((n for n, pola in KELOMPOK_INPUT if re.search(pola, c.lower())), "Lainnya")
-        hasil.setdefault(nama, []).append(c)
-    return {n: isi for n, isi in hasil.items() if isi}
+IKON_KELOMPOK = {  # ikon tab form; nama kelompoknya sama dengan Kamus Variabel
+    "Luas lahan": "landscape",
+    "Agronomi": "compost",
+    "Hujan & irigasi": "water_drop",
+    "Suhu": "device_thermostat",
+    "Kecepatan angin": "air",
+    "Kelembapan": "humidity_percentage",
+    "Tanah, persemaian & arah angin": "grass",
+}
 
 
 def batas_numerik(col):
@@ -2797,8 +2792,9 @@ def halaman_simulasi():
 
         st.markdown(f"**{T('sim_2')}**")
         st.caption(T("sim_ket"))
-        kelompok = kelompokkan_input([c for c in df_clean.columns if c != target_col])
-        for tab, daftar in zip(st.tabs(list(kelompok)), kelompok.values()):
+        kelompok = {k: isi for k, isi in kelompok_kamus().items() if k != "Target"}
+        judul_tab = [f":material/{IKON_KELOMPOK.get(k, 'category')}: {k}" for k in kelompok]
+        for tab, daftar in zip(st.tabs(judul_tab), kelompok.values()):
             kolom = tab.columns(C["n_cols"])
             for i, col in enumerate(daftar):
                 cl = clean_col_name(col)
