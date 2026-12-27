@@ -211,7 +211,7 @@ TEKS = {
         "lencana": "Analisis data produksi padi",
         "menu_intro": "Introduction",
         "menu_kamus": "Kamus Variabel",
-        "menu_dash": "Dashboard",
+        "menu_eda": "Data Exploration",
         "menu_export": "Export",
         "menu_eda": "Data Analysis",
         "menu_model": "Evaluasi Model",
