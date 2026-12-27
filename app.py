@@ -246,7 +246,7 @@ TEKS = {
     },
     "Kamus Variabel": {
         "kamus": "Kamus Variabel dan Arti Kategori",
-        "kamus_ket": "Variabel dikelompokkan sesuai Grouped PCA yang dipakai model. Arti variabel dibaca dari nama kolomnya. Rentang, rata-rata, dan jumlah data dihitung langsung dari data bersih.",
+        "kamus_ket": "Arti variabel dibaca dari nama kolomnya. Rentang, rata-rata, dan jumlah data dihitung langsung dari data bersih.",
     },
     "Dashboard": {
         "dash": "Dashboard Eksplorasi Data",
@@ -2123,27 +2123,22 @@ def satuan_variabel(col):
     return "hektar" if col == "Hectares" else (cocok[1] if cocok else None)
 
 
-def kelompok_pca():
-    """Judul kelompok -> nama kolom asli, mengikuti Grouped PCA pada pipeline model."""
+def kelompok_kamus():
+    """Judul kelompok -> nama kolom asli, mengikuti kelompok fitur pada pipeline model."""
     nama_asli = {clean_col_name(c): c for c in df_clean.columns}
     hasil = {"Target": [target_col]}
-    for name, pipa, cols in pipe_res["pca_transformer_num"].transformers_:
-        if name not in GRUP_LABEL:
-            continue
-        judul = GRUP_LABEL[name]
-        if name == "hectares":
-            judul += " (tanpa PCA)"
-        else:
-            judul += f": {len(cols)} variabel menjadi {pipa.named_steps['pca'].n_components_} komponen"
-        hasil[judul] = [nama_asli[c] for c in cols]
-    hasil["Kategorikal (tanpa PCA)"] = [nama_asli[c] for c in pipe_res["pca_cat_cols"]]
+    for name, _, cols in pipe_res["pca_transformer_num"].transformers_:
+        if name in GRUP_LABEL:
+            judul = "Luas lahan" if name == "hectares" else GRUP_LABEL[name].replace(" (PCA)", "")
+            hasil[judul] = [nama_asli[c] for c in cols]
+    hasil["Tanah, persemaian & arah angin"] = [nama_asli[c] for c in pipe_res["pca_cat_cols"]]
     return hasil
 
 
 def halaman_kamus():
     st.subheader(T("kamus"))
     st.markdown(T("kamus_ket"))
-    for grup, daftar in kelompok_pca().items():
+    for grup, daftar in kelompok_kamus().items():
         st.markdown(f'<div class="pita">{html.escape(grup)}</div>', unsafe_allow_html=True)
         for awal in range(0, len(daftar), 3):
             for kol, col in zip(st.columns(3, gap="medium"), daftar[awal : awal + 3]):
