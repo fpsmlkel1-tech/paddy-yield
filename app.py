@@ -326,8 +326,8 @@ TEKS = {
         "sim": "Simulasi Prediksi Hasil Panen Padi (Kg)",
         "sim_1": "Langkah 1: Pilih Model Prediksi",
         "sim_2": "Langkah 2: Masukkan Nilai Variabel Prediktor",
-        "sim_ket": "Nilai awal: median (numerik) dan modus (kategorikal). "
-        "Nilai numerik dibatasi sesuai minimum dan maksimum yang ada di data.",
+        "sim_ket": "Isi semua variabel di setiap tab. Nilai numerik dibatasi sesuai minimum dan maksimum "
+        "yang ada di data. Isian tetap tersimpan, jadi simulasi berikutnya cukup mengubah yang perlu.",
         "sim_3": "Langkah 3: Jalankan Prediksi",
         "sim_tombol": ":material/calculate: Prediksi hasil panen",
         "sim_hasil": "Perkiraan total hasil panen ({model})",
@@ -956,6 +956,10 @@ def buat_css():
         border-radius: var(--radius); overflow: hidden;
     }
     div[data-testid="stDataFrame"] { border: 1px solid var(--border); box-shadow: var(--shadow); }
+
+    .stApp .st-key-kartu_form input::placeholder {
+        color: rgba(255,255,255,.62) !important; -webkit-text-fill-color: rgba(255,255,255,.62); opacity: 1;
+    }
 
     /* Tab form turun ke baris berikutnya bila tidak muat, bukan digeser */
     .st-key-kartu_form [role="tablist"] { flex-wrap: wrap; row-gap: 4px; height: auto; }
@@ -2729,7 +2733,7 @@ def jaga_batas(kunci, lo, hi):
     """
     nilai = st.session_state[kunci]
     st.session_state.pop(f"pesan_{kunci}", None)
-    if not lo <= nilai <= hi:
+    if nilai is not None and not lo <= nilai <= hi:
         st.session_state[kunci] = min(max(nilai, lo), hi)
         st.session_state[f"pesan_{kunci}"] = f"{nilai:,.6g} di luar batas, diubah ke {st.session_state[kunci]:,.6g}"
 
@@ -2794,30 +2798,45 @@ def halaman_simulasi():
         st.caption(T("sim_ket"))
         kelompok = {k: isi for k, isi in kelompok_kamus().items() if k != "Target"}
         judul_tab = [f":material/{IKON_KELOMPOK.get(k, 'category')}: {k}" for k in kelompok]
+        # Streamlit menghapus isian saat pindah menu, jadi salinannya disimpan sendiri
+        isian = st.session_state.setdefault("isian_sim", {})
         for tab, daftar in zip(st.tabs(judul_tab), kelompok.values()):
             kolom = tab.columns(C["n_cols"])
             for i, col in enumerate(daftar):
                 cl = clean_col_name(col)
+                kunci = f"inp_{cl}"
+                if kunci not in st.session_state and isian.get(cl) is not None:
+                    st.session_state[kunci] = isian[cl]
+                    st.session_state.pop(f"pesan_{kunci}", None)
                 with kolom[i % C["n_cols"]]:
                     if isinstance(df_clean[col].dtype, pd.CategoricalDtype):
                         opsi = df_clean[col].cat.categories.tolist()
-                        modus = df_clean[col].mode()[0]
-                        masukan[cl] = st.selectbox(col, opsi, index=opsi.index(modus), key=f"inp_{cl}")
+                        masukan[cl] = st.selectbox(col, opsi, index=None, placeholder="Pilih kategori", key=kunci)
                     else:
                         lo, hi, langkah = batas_numerik(col)
-                        kunci = f"inp_{cl}"
-                        if kunci not in st.session_state:  # isian awal: median
-                            st.session_state[kunci] = float(df_clean[col].median())
-                            st.session_state.pop(f"pesan_{kunci}", None)
                         masukan[cl] = st.number_input(
-                            col, step=langkah, key=kunci, on_change=jaga_batas, args=(kunci, lo, hi)
+                            col, value=None, step=langkah, placeholder="Isi angka", key=kunci,
+                            on_change=jaga_batas, args=(kunci, lo, hi),
                         )
                         pesan = st.session_state.get(f"pesan_{kunci}")
                         st.caption(f"Batas: {lo:,.6g} sampai {hi:,.6g}" + (f". **:orange[{pesan}]**" if pesan else ""))
+        isian.update(masukan)
+        kosong = {k: [c for c in isi if masukan[clean_col_name(c)] is None] for k, isi in kelompok.items()}
+        kosong = {k: isi for k, isi in kosong.items() if isi}
+        n_kosong = sum(map(len, kosong.values()))
 
         st.markdown(f"**{T('sim_3')}**")
+        status = f"Terisi {len(masukan) - n_kosong} dari {len(masukan)} variabel."
+        if kosong:
+            status += " Belum lengkap: " + ", ".join(f"{k} ({len(isi)})" for k, isi in kosong.items()) + "."
+        st.caption(status)
         jalankan = st.button(T("sim_tombol"), type="primary", key="btn_sim")
-    if jalankan:
+    if jalankan and kosong:
+        st.error(
+            f"**Prediksi belum bisa dijalankan.** Masih ada {n_kosong} variabel yang kosong:\n\n"
+            + "\n".join(f"- **{k}:** {', '.join(isi)}" for k, isi in kosong.items())
+        )
+    elif jalankan:
         with st.spinner(f"Menghitung prediksi dengan {nama}..."):
             f = make_batch_predictor(nama, pipe_res, lgbm_models)
             y_hat = float(f(pd.DataFrame([masukan]))[0])
