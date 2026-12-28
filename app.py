@@ -78,6 +78,12 @@ WARNA_GRAFIK = {
     "c_low": "#3F9E4D",
     "c_negative": "#E0705F",
 }
+# Warna grafik di atas panel terang (bawaan). Warna lain mengikuti WARNA di atas.
+WARNA_GRAFIK_TERANG = {
+    "c_card": "#EDF4DC",  # latar grafik: hijau padi muda
+    "c_border": "#D3DFB9",  # garis bantu
+    "c_low": "#7DB86F",
+}
 
 FONT = {
     "Bawaan Streamlit": None,
@@ -151,7 +157,7 @@ SPEC_GRUP = {
         "side_info_show": ("saklar", "Tampilkan info dataset", True, None),
     },
     "Kartu & Tombol": {
-        "panel": ("pilih", "Warna kartu & grafik", "Gelap", ["Gelap", "Terang"]),
+        "panel": ("pilih", "Warna kartu", "Gelap", ["Gelap", "Terang"]),
         "kpi_size": ("angka", "Ukuran angka KPI (px)", 38, (14, 60, 1)),
         "kpi_line": ("angka", "Tebal garis kiri KPI (px)", 0, (0, 15, 1)),
         "kpi_align": ("pilih", "Posisi isi KPI", "Tengah", ["Kiri", "Tengah"]),
@@ -159,6 +165,8 @@ SPEC_GRUP = {
         "btn_full": ("saklar", "Tombol selebar halaman", False, None),
     },
     "Grafik": {
+        "panel_grafik": ("pilih", "Latar grafik", "Terang", ["Terang", "Gelap"]),
+        "g_sorot": ("saklar", "Beri warna beda pada batang tertinggi", True, None),
         "g_font": ("angka", "Ukuran teks grafik", 13, (8, 24, 1)),
         "g_title": ("angka", "Ukuran judul grafik", 16, (10, 32, 1)),
         "g_scale": ("angka", "Skala tinggi grafik (%)", 100, (60, 200, 5)),
@@ -172,11 +180,11 @@ SPEC_GRUP = {
         "g_kategori": ("pilih", "Bentuk grafik kategori", "Box", ["Box", "Violin"]),
         "w_hist": ("pilih", "Warna: distribusi panen", "Utama", _PERAN),
         "w_rmse": ("pilih", "Warna: RMSE", "Utama", _PERAN),
-        "w_mae": ("pilih", "Warna: MAE", "Aksen", _PERAN),
-        "w_r2": ("pilih", "Warna: R²", "Kedua", _PERAN),
+        "w_mae": ("pilih", "Warna: MAE", "Utama", _PERAN),
+        "w_r2": ("pilih", "Warna: R²", "Utama", _PERAN),
         "w_scatter": ("pilih", "Warna: aktual vs prediksi", "Utama", _PERAN),
-        "w_line": ("pilih", "Warna: garis ideal", "Aksen", _PERAN),
-        "w_resid": ("pilih", "Warna: residual", "Kedua", _PERAN),
+        "w_line": ("pilih", "Warna: garis ideal", "Netral", _PERAN),
+        "w_resid": ("pilih", "Warna: residual", "Utama", _PERAN),
         "w_shap": ("pilih", "Warna: batang SHAP", "Utama", _PERAN),
         "w_dep": ("pilih", "Warna: telusur prediktor", "Utama", _PERAN),
     },
@@ -387,9 +395,9 @@ def T(key, **isi):
 
 
 def GW(kunci):
-    """Warna grafik. Pada panel gelap, warna tema dicerahkan agar kontras."""
-    if C["panel"] == "Terang":
-        return C[kunci]
+    """Warna grafik. Pada latar gelap, warna tema dicerahkan agar kontras."""
+    if C["panel_grafik"] == "Terang":
+        return WARNA_GRAFIK_TERANG.get(kunci, C[kunci])
     d = C["c_dark"]
     if kunci in ("c_card", "c_bg"):
         return d
@@ -1084,7 +1092,9 @@ def buat_css():
         aturan = aturan.replace(":is(.st-key-kartu_form, .st-key-kartu_filter)", semua)
         aturan = aturan.replace(
             ".st-key-kartu_form, .st-key-kartu_filter {",
-            '[class*="st-key-kartu_"], .stApp div[data-testid="stPlotlyChart"], .stApp div[data-testid="stMetric"],'
+            '[class*="st-key-kartu_"], .stApp div[data-testid="stMetric"],'
+            + ('.stApp div[data-testid="stPlotlyChart"],' if C["panel_grafik"] == "Gelap" else "")
+            +
             '[class*="st-key-kotak_"] [data-testid="stAlertContainer"] {',
         )
         aturan += """
@@ -1108,6 +1118,12 @@ def buat_css():
         .stApp .st-key-kotak_batas [data-testid="stAlertContainer"] { border-top-color: var(--accent); }
         .stApp [class*="st-key-kotak_"] [data-testid="stAlertContainer"] * { color: #FFFFFF; }
         """
+    if C["panel_grafik"] == "Terang":
+        aturan += f"""
+        .stApp div[data-testid="stPlotlyChart"] {{
+            background: {GW("c_card")}; border: 1px solid {GW("c_border")}; border-top: 6px solid var(--second);
+        }}
+        """
     if C["nav"] == "Atas":  # menu atas menggantikan sidebar dan bilah bawaan Streamlit
         aturan += """
         section[data-testid="stSidebar"], header[data-testid="stHeader"] { display: none; }
@@ -1124,9 +1140,7 @@ st.markdown(f"<style>{buat_css()}</style>", unsafe_allow_html=True)
 # BAGIAN 4. ALAT BANTU GRAFIK
 # =============================================================================
 def warna_cetak(teks_json):
-    """Ganti warna panel gelap pada JSON grafik menjadi warna untuk latar putih."""
-    if C["panel"] == "Terang":
-        return teks_json
+    """Ganti warna panel grafik pada JSON menjadi warna untuk latar putih."""
     peta = {GW(k): C[k] for k in ("c_card", "c_dark", "c_text", "c_border", *WARNA_GRAFIK)}
     for k in WARNA_GRAFIK:  # batang redup hasil campuran dengan warna kartu
         for t in (0.38, 0.45):
@@ -1246,10 +1260,40 @@ def tampil(fig, wadah=st, key=None, tinggi=450, nama_file=None):
         tombol_unduh(fig, nama_file)
 
 
-def plot_importance(names, values, title, color, fmt=",.0f", satuan="Rata-rata |SHAP| (Kg)", sorot=False):
+def warna_sorot(nilai, dasar):
+    """Satu warna per batang: nilai tertinggi memakai warna aksen, sisanya warna dasar."""
+    nilai = np.round(np.asarray(nilai, dtype=float), 6)  # nilai yang sama persis disorot bersama
+    if not C["g_sorot"] or not len(nilai):
+        return [dasar] * len(nilai)
+    return [GW("c_accent") if v == nilai.max() else dasar for v in nilai]
+
+
+def sorot_histogram(fig, nilai, n_bins, dasar):
+    """Tetapkan batas batang histogram, lalu beri warna aksen pada batang tertinggi."""
+    nilai = np.asarray(nilai, dtype=float)
+    nilai = nilai[~np.isnan(nilai)]
+    lo, hi = nilai.min(), nilai.max()
+    kasar = (hi - lo) / n_bins if hi > lo else 1.0
+    pangkat = 10.0 ** np.floor(np.log10(kasar))
+    lebar = next(k * pangkat for k in (1, 2, 2.5, 5, 10) if k * pangkat >= kasar * 0.999)
+    awal = np.floor(lo / lebar) * lebar
+    n = int(np.floor((hi - awal) / lebar + 1e-9)) + 1
+    ke = np.clip(np.floor((nilai - awal) / lebar + 1e-9).astype(int), 0, n - 1)
+    jumlah = np.bincount(ke, minlength=n)
+    fig.update_traces(
+        autobinx=False,
+        xbins=dict(start=awal, end=awal + n * lebar, size=lebar),
+        marker=dict(color=warna_sorot(jumlah, dasar), line=dict(color=GW("c_card"), width=1)),
+        selector=dict(type="histogram"),
+    )
+
+
+def plot_importance(names, values, title, color, fmt=",.0f", satuan="Rata-rata |SHAP| (Kg)", terbaik=False):
     names, values = list(names)[::-1], list(values)[::-1]
-    if sorot:  # hanya batang teratas (terbaik) berwarna penuh
-        color = [campur(GW("c_card"), color, 0.38)] * (len(names) - 1) + [color]
+    if terbaik and C["g_sorot"]:  # evaluasi model: yang disorot model terbaik (paling atas)
+        color = [color] * (len(names) - 1) + [GW("c_accent")]
+    else:
+        color = warna_sorot(values, color)
     fig = go.Figure(
         go.Bar(
             x=values,
@@ -1359,7 +1403,7 @@ def plot_waterfall(res, i, label_map, n_top, title):
     )
     for x, teks, warna_garis, posisi in [
         (jalur[0], f"Rata-rata prediksi {jalur[0]:,.0f} Kg", GW("c_text"), -0.95),
-        (jalur[-1], f"Prediksi {jalur[-1]:,.0f} Kg", GW("c_accent"), len(nama) - 0.05),
+        (jalur[-1], f"Prediksi {jalur[-1]:,.0f} Kg", GW("c_neutral"), len(nama) - 0.05),
     ]:
         fig.add_vline(x=x, line_color=warna_garis, line_width=1.5, line_dash="dot")
         fig.add_annotation(
@@ -2427,6 +2471,9 @@ def halaman_dashboard():
         hitung = hitung[hitung > 0]
         judul = T("g_komposisi", fitur=v_cat)
         if len(hitung) <= 5:
+            irisan = [GW(w) for w in ("c_primary", "c_second", "c_neutral", "c_low")]
+            if C["g_sorot"]:  # kategori terbanyak (urutan pertama) memakai warna aksen
+                irisan = [GW("c_accent")] + irisan
             fig = go.Figure(
                 go.Pie(
                     labels=hitung.index.astype(str),
@@ -2434,9 +2481,9 @@ def halaman_dashboard():
                     hole=0.55,
                     sort=False,
                     texttemplate="<b>%{label}</b><br>%{value:,}<br>%{percent}",
-                    textfont=dict(color=C["c_dark"] if C["panel"] == "Gelap" else "#FFFFFF", size=C["g_font"] + 1),
+                    textfont=dict(color=[teks_di_atas(w) for w in irisan], size=C["g_font"] + 1),
                     marker=dict(
-                        colors=[GW(w) for w in ("c_primary", "c_accent", "c_second", "c_neutral", "c_dark")],
+                        colors=irisan,
                         line=dict(color=GW("c_card"), width=3),
                     ),
                 )
@@ -2456,9 +2503,9 @@ def halaman_dashboard():
             color_discrete_sequence=[warna("w_hist")],
         )
         rata = data[v_num].mean()
-        fig.update_traces(marker_line=dict(color=GW("c_card"), width=1), selector=dict(type="histogram"))
+        sorot_histogram(fig, data[v_num], bins, warna("w_hist"))
         fig.add_vline(
-            x=rata, line_color=GW("c_accent"), line_width=2, row=1, col=1,
+            x=rata, line_color=GW("c_neutral"), line_width=2, row=1, col=1,
             annotation_text=f"Rata-rata {rata:,.1f}", annotation_position="top right",
         )
         fig.update_yaxes(title_text="Jumlah data", row=1, col=1)
@@ -2522,6 +2569,10 @@ def halaman_eda():
             title=T("g_corr", target=target_col),
         )
         fig.update_layout(coloraxis_showscale=False, yaxis_title=None)
+        if C["g_sorot"]:  # korelasi tertinggi disorot; sisanya tetap gradasi negatif-positif
+            skala = lambda r: campur(GW("c_border"), GW("c_primary" if r >= 0 else "c_negative"), 0.25 + 0.75 * abs(r))
+            tinggi = corr.round(6) == corr.round(6).max()
+            fig.update_traces(marker_color=[GW("c_accent") if t else skala(r) for r, t in zip(corr, tinggi)])
         tampil(fig, key="eda_corr", tinggi=140 + 24 * len(corr))
 
     if C["s_loading"]:
@@ -2665,7 +2716,7 @@ def halaman_model():
         ):
             d = final_comparison.sort_values(m, ascending=naik)
             kunci = m.lower()
-            fig = plot_importance(d["Model"], d[m], T("g_" + kunci), warna("w_" + kunci), fmt, "R²" if m == "R2" else f"{m} (Kg)", sorot=True)
+            fig = plot_importance(d["Model"], d[m], T("g_" + kunci), warna("w_" + kunci), fmt, "R²" if m == "R2" else f"{m} (Kg)", terbaik=True)
             tampil(fig, kol, key=f"cmp_{kunci}")
 
     if not C["s_diag"]:
@@ -2716,7 +2767,7 @@ def halaman_model():
         title=T("g_resid", model=nama),
         color_discrete_sequence=[warna("w_resid")],
     )
-    fig.update_traces(marker_line=dict(color=GW("c_card"), width=1))
+    sorot_histogram(fig, y_true - y_pred, C["g_bins"], warna("w_resid"))
     fig.update_yaxes(title_text="Jumlah data")
     tampil(fig, kanan, key="diag_resid")
 
@@ -2985,7 +3036,7 @@ def tampil_hasil_simulasi(nama, y_hat, hektar):
         title=T("g_posisi"),
         color_discrete_sequence=[campur(GW("c_card"), warna("w_hist"), 0.45)],
     )
-    fig.update_traces(marker_line=dict(color=GW("c_card"), width=1))
+    sorot_histogram(fig, panen, C["g_bins"], campur(GW("c_card"), warna("w_hist"), 0.45))
     fig.add_vline(
         x=y_hat, line_color=GW("c_dark"), line_width=3,
         annotation_text=f"Prediksi {y_hat:,.0f} Kg",
